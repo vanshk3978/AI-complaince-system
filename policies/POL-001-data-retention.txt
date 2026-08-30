@@ -1,0 +1,72 @@
+INTERNAL POLICY DOCUMENT
+Document ID: POL-001
+Title: Data Retention and Deletion Policy
+Version: 2.1
+Effective Date: January 1, 2024
+Owner: Legal & Compliance Department
+
+───────────────────────────────────────────────────────────────
+1. PURPOSE
+───────────────────────────────────────────────────────────────
+This policy establishes the framework for how Acme Corp ("the Company") retains,
+archives, and disposes of personal data and business records. It applies to all
+employees, contractors, and third-party processors handling Company data.
+
+───────────────────────────────────────────────────────────────
+2. DATA RETENTION SCHEDULES
+───────────────────────────────────────────────────────────────
+
+2.1 Customer Personal Data
+    - Active customer records: Retained for the duration of the business relationship.
+    - Post-termination: Customer PII (names, emails, billing addresses) shall be
+      deleted within 90 days of account closure.
+    - Transaction history: Retained for 5 years for financial audit purposes.
+
+2.2 Employee Records
+    - Active employee HR files: Retained throughout employment.
+    - Post-departure: Employee records (performance reviews, payroll) retained for 7 years.
+    - Biometric data (if collected): Deleted within 30 days of employment termination.
+
+2.3 System Logs & Analytics
+    - Application access logs: Retained for 12 months, then purged.
+    - Security incident logs: Retained for 3 years.
+    - Marketing analytics (non-PII, aggregated): Retained indefinitely.
+
+───────────────────────────────────────────────────────────────
+3. RIGHT TO ERASURE / "RIGHT TO BE FORGOTTEN"
+───────────────────────────────────────────────────────────────
+3.1 The Company processes erasure requests within 30 business days of receiving
+    a verified request from a data subject.
+
+3.2 Erasure requests may be denied if the data is required for:
+    - Compliance with a legal obligation
+    - Performance of a contract with the data subject
+    - Defense of legal claims
+
+3.3 Upon successful erasure, the Company sends written confirmation to the
+    data subject within 5 business days of completion.
+
+───────────────────────────────────────────────────────────────
+4. DATA STORAGE & SECURITY
+───────────────────────────────────────────────────────────────
+4.1 All customer PII at rest shall be encrypted using AES-128 encryption standard.
+4.2 Backups containing personal data are retained for a maximum of 90 days.
+4.3 Third-party cloud storage vendors must be approved by the IT Security team.
+4.4 Cross-border data transfers are permitted to countries on the approved
+    adequacy decision list maintained by Legal.
+
+───────────────────────────────────────────────────────────────
+5. BREACH NOTIFICATION
+───────────────────────────────────────────────────────────────
+5.1 In the event of a personal data breach, the Data Protection Officer (DPO)
+    must be notified within 24 hours of discovery.
+5.2 Affected customers will be notified within 72 hours if the breach poses a
+    high risk to their rights and freedoms.
+5.3 Regulatory authority notification will occur within 72 hours of confirming
+    the breach, where legally required.
+
+───────────────────────────────────────────────────────────────
+6. POLICY REVIEW
+───────────────────────────────────────────────────────────────
+This policy is reviewed annually or upon significant regulatory changes.
+Next scheduled review: January 1, 2025.
