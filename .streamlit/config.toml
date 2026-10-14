@@ -1,0 +1,8 @@
+[server]
+headless = false
+enableCORS = true
+enableXsrfProtection = true
+folderWatchBlacklist = ["**/venv/**", "**/site-packages/**", "**/qdrant_db/**", "**/__pycache__/**"]
+
+[browser]
+gatherUsageStats = false

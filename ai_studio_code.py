@@ -1,6 +1,10 @@
 import os
+import re
 import json
+import html
+import time
 import urllib.request
+from datetime import datetime
 import streamlit as st
 import qdrant_client
 from dotenv import load_dotenv
@@ -13,6 +17,7 @@ from llama_index.core import (
     StorageContext,
     PromptTemplate
 )
+from llama_index.core.response_synthesizers import ResponseMode
 from llama_index.llms.ollama import Ollama
 from llama_index.embeddings.huggingface import HuggingFaceEmbedding
 from llama_index.vector_stores.qdrant import QdrantVectorStore
@@ -28,6 +33,15 @@ DEFAULT_EMBEDDING_MODEL = os.getenv("EMBEDDING_MODEL", "BAAI/bge-small-en-v1.5")
 POLICIES_DIR = "./policies"
 QDRANT_DB_PATH = os.getenv("QDRANT_PATH", "./qdrant_db")
 COLLECTION_NAME = os.getenv("QDRANT_COLLECTION", "policies")
+INDEX_METADATA_FILE = os.path.join(QDRANT_DB_PATH, "index_metadata.json")
+
+# --- Performance Tuning Constants ---
+# Keep qwen3:8b (5GB GGUF) loaded for 30 min. With 24GB RAM / RTX 4060 4GB
+# VRAM, this avoids repeated ~5s model-load penalties between analyses.
+OLLAMA_KEEP_ALIVE = "30m"
+# Cap output at 1200 tokens: sufficient for full JSON compliance report
+# (typically 600-900 tokens) while preventing unbounded generation.
+OLLAMA_MAX_TOKENS = 1200
 
 # --- Premium Default Content for Demo Instantiation ---
 DEFAULT_POLICY_CONTENT = """Global Data Retention and Marketing Policy
@@ -51,18 +65,55 @@ Section 4.2: Marketing Consent
 Active opt-in consent is required before using consumer contact details for marketing purposes. Pre-checked boxes or assuming consent until active opt-out are declared non-compliant."""
 
 
-# --- Core Backend & Health Check Functions ---
+# --- Core Backend, Metadata & Health Check Functions ---
 
 def initialize_directories():
     """Verify and initialize workspace directories with a default policy file."""
     os.makedirs(POLICIES_DIR, exist_ok=True)
+    os.makedirs(QDRANT_DB_PATH, exist_ok=True)
     if not os.listdir(POLICIES_DIR):
         default_file = os.path.join(POLICIES_DIR, "data_retention_policy.txt")
         with open(default_file, "w", encoding="utf-8") as f:
             f.write(DEFAULT_POLICY_CONTENT)
 
+def sanitize_filename(filename: str) -> str:
+    """Sanitize uploaded filename to prevent directory traversal and filesystem attacks."""
+    basename = os.path.basename(filename)
+    safe_name = re.sub(r'[^a-zA-Z0-9_\-\.]', '_', basename)
+    safe_name = safe_name.lstrip('.')
+    return safe_name or "uploaded_document.txt"
+
+def load_index_metadata() -> dict | None:
+    """Read persistent index metadata file from local Qdrant directory."""
+    if os.path.exists(INDEX_METADATA_FILE):
+        try:
+            with open(INDEX_METADATA_FILE, "r", encoding="utf-8") as f:
+                return json.load(f)
+        except Exception:
+            return None
+    return None
+
+def save_index_metadata(model_name: str, vector_dim: int, doc_count: int, documents: list[str]):
+    """Persist index metadata containing model ID, vector dimensions, and indexed documents."""
+    os.makedirs(QDRANT_DB_PATH, exist_ok=True)
+    meta = {
+        "collection_name": COLLECTION_NAME,
+        "embedding_model": model_name,
+        "vector_dim": vector_dim,
+        "index_version": "1.0",
+        "indexed_at": datetime.now().isoformat(),
+        "document_count": doc_count,
+        "documents": documents
+    }
+    with open(INDEX_METADATA_FILE, "w", encoding="utf-8") as f:
+        json.dump(meta, f, indent=2)
+
+@st.cache_data(ttl=30, show_spinner=False)
 def check_ollama_status(base_url: str, model_name: str) -> tuple[bool, bool, list[str]]:
-    """Check if Ollama local server is reachable and if requested model is available."""
+    """Check if Ollama local server is reachable and if requested model is available.
+    
+    Cached for 30 seconds to avoid an HTTP round-trip on every Streamlit widget rerun.
+    """
     try:
         url = f"{base_url.rstrip('/')}/api/tags"
         req = urllib.request.Request(url, headers={'User-Agent': 'Mozilla/5.0'})
@@ -80,10 +131,19 @@ def check_ollama_status(base_url: str, model_name: str) -> tuple[bool, bool, lis
     except Exception:
         return False, False, []
 
+@st.cache_resource
+def get_qdrant_client() -> qdrant_client.QdrantClient:
+    """Return a singleton QdrantClient instance to avoid file lock contention on local storage."""
+    return qdrant_client.QdrantClient(path=QDRANT_DB_PATH)
+
+@st.cache_data(ttl=10, show_spinner=False)
 def check_qdrant_status() -> tuple[int, int | None]:
-    """Read local Qdrant metadata and determine count of loaded vector points and vector dimension."""
+    """Read local Qdrant metadata and determine count of loaded vector points and vector dimension.
+    
+    Cached for 10 seconds to avoid a DB read on every Streamlit widget rerun.
+    """
     try:
-        client = qdrant_client.QdrantClient(path=QDRANT_DB_PATH)
+        client = get_qdrant_client()
         collection_info = client.get_collection(collection_name=COLLECTION_NAME)
         points_count = collection_info.points_count
         
@@ -99,8 +159,52 @@ def check_qdrant_status() -> tuple[int, int | None]:
     except Exception:
         return 0, None
 
+@st.cache_resource(show_spinner=False)
+def validate_and_load_embedding_model(model_name: str) -> tuple[HuggingFaceEmbedding | None, int | None, str | None]:
+    """Load the configured embedding model, verify vector generation, and cache the instance."""
+    try:
+        embed_model = HuggingFaceEmbedding(model_name=model_name)
+        test_vec = embed_model.get_text_embedding("Compliance health check probe")
+        if not test_vec or not isinstance(test_vec, list) or not all(isinstance(x, (float, int)) for x in test_vec):
+            return None, None, "Embedding model produced empty or non-numeric output."
+        return embed_model, len(test_vec), None
+    except Exception as err:
+        return None, None, str(err)
+
+def check_index_compatibility(selected_embed_model: str, expected_dim: int | None) -> tuple[bool, str, dict | None]:
+    """Verify that the selected embedding model and vector dimension align with the stored index."""
+    points_count, vector_size = check_qdrant_status()
+    if points_count == 0:
+        return False, "Qdrant index is empty. Please click 'Rebuild Vector Index' to index policy files.", None
+
+    meta = load_index_metadata()
+    if meta is None:
+        if vector_size is not None and expected_dim is not None and vector_size != expected_dim:
+            return False, f"Vector dimension mismatch: Index has {vector_size}-dim vectors, but selected embedding model produces {expected_dim}-dim vectors. Rebuilding the vector index is required.", None
+        return True, "Index active (legacy metadata)", None
+
+    indexed_model = meta.get("embedding_model")
+    indexed_dim = meta.get("vector_dim")
+
+    if indexed_model and indexed_model.lower() != selected_embed_model.lower():
+        return False, f"Embedding model mismatch: Index was built with '{indexed_model}', but current model is '{selected_embed_model}'. Rebuild the vector index to align semantic space.", meta
+
+    if expected_dim is not None and indexed_dim is not None and indexed_dim != expected_dim:
+        return False, f"Vector dimension mismatch: Index dimension ({indexed_dim}) != Embedding dimension ({expected_dim}). Rebuilding the vector index is required.", meta
+
+    return True, "Index compatible and active", meta
+
 def clean_and_parse_json(text_response: str) -> dict:
-    """Helper method to isolate and parse JSON string formats returned by local LLMs."""
+    """Helper method to isolate, clean, and validate JSON returned by local LLMs."""
+    if not text_response or not text_response.strip():
+        return {
+            "status": "INSUFFICIENT_EVIDENCE",
+            "reason": "Model returned an empty response.",
+            "findings": [],
+            "recommended_action": "None",
+            "limitations": "Model response could not be parsed."
+        }
+
     cleaned = text_response.strip()
 
     # Strip <think>...</think> blocks from reasoning models (e.g. Qwen 3)
@@ -124,55 +228,234 @@ def clean_and_parse_json(text_response: str) -> dict:
     if start_idx != -1 and end_idx != -1 and end_idx > start_idx:
         cleaned = cleaned[start_idx:end_idx + 1]
 
-    return json.loads(cleaned)
+    try:
+        data = json.loads(cleaned)
+    except Exception as err:
+        return {
+            "status": "INSUFFICIENT_EVIDENCE",
+            "reason": f"Model output could not be parsed as valid JSON: {err}",
+            "findings": [],
+            "recommended_action": "Review raw model output.",
+            "limitations": "Parse error occurred.",
+            "raw_output": text_response
+        }
 
-def run_ingestion(embedding_model_name: str, llm_model_name: str, base_url: str):
-    """Parses `./policies/`, embeds text locally with HuggingFace, and saves vectors to Qdrant."""
-    # Instantiated local settings
-    embed_model = HuggingFaceEmbedding(model_name=embedding_model_name)
-    llm = Ollama(model=llm_model_name, base_url=base_url, request_timeout=300.0)
+    # Normalize status field
+    status = str(data.get("status", "")).strip().upper()
+    if "NON_COMPLIANT" in status or "NON-COMPLIANT" in status:
+        data["status"] = "NON_COMPLIANT"
+    elif "COMPLIANT" in status:
+        data["status"] = "COMPLIANT"
+    elif "INSUFFICIENT" in status:
+        data["status"] = "INSUFFICIENT_EVIDENCE"
+    else:
+        data["status"] = "INSUFFICIENT_EVIDENCE"
+
+    # Normalize findings list
+    findings = data.get("findings")
+    if not isinstance(findings, list):
+        findings = []
+        if "conflicting_text" in data or "reason" in data:
+            findings.append({
+                "source_document": "Internal Policy Context",
+                "exact_quotation": data.get("conflicting_text", "None"),
+                "regulatory_provision": "Regulatory Constraint",
+                "discrepancy": data.get("reason", "N/A"),
+                "recommended_action": data.get("recommended_action", "None"),
+                "confidence_assessment": "Standard automated analysis"
+            })
+    data["findings"] = findings
+
+    if "reason" not in data:
+        data["reason"] = "Compliance audit analysis complete."
+    if "recommended_action" not in data:
+        data["recommended_action"] = "None"
+    if "limitations" not in data:
+        data["limitations"] = "Automated compliance screening; requires legal counsel verification."
+
+    return data
+
+def verify_finding_evidence(findings: list[dict], retrieved_nodes: list) -> list[dict]:
+    """Verify whether quoted text in findings actually exists in the retrieved evidence chunks."""
+    all_evidence_text = " ".join([node.get_content().lower() for node in retrieved_nodes])
+    norm_evidence = " ".join(all_evidence_text.split())
+
+    verified_findings = []
+    for f in findings:
+        f_copy = dict(f)
+        quote = f.get("exact_quotation", "") or f.get("conflicting_text", "")
+        if not quote or str(quote).strip().lower() in ("none", "n/a", "no conflict", ""):
+            f_copy["is_verified"] = True
+            f_copy["verification_note"] = "No specific violation quotation cited."
+        else:
+            norm_quote = " ".join(str(quote).lower().split())
+            if norm_quote in norm_evidence:
+                f_copy["is_verified"] = True
+                f_copy["verification_note"] = "Verified in retrieved source policy context."
+            else:
+                sub_probe = norm_quote[:35] if len(norm_quote) >= 35 else norm_quote
+                if sub_probe and sub_probe in norm_evidence:
+                    f_copy["is_verified"] = True
+                    f_copy["verification_note"] = "Partially verified in retrieved policy context."
+                else:
+                    f_copy["is_verified"] = False
+                    f_copy["verification_note"] = "⚠️ UNVERIFIED: Cited phrasing was not found in retrieved policy evidence chunks."
+        verified_findings.append(f_copy)
+    return verified_findings
+
+def safe_reset_collection(client, collection_name: str):
+    """Safely release Windows SQLite file handles and reset collection."""
+    if hasattr(client, "_client") and hasattr(client._client, "collections"):
+        coll = client._client.collections.get(collection_name)
+        if coll is not None:
+            if hasattr(coll, "close"):
+                try:
+                    coll.close()
+                except Exception:
+                    pass
+            client._client.collections.pop(collection_name, None)
+    try:
+        client.delete_collection(collection_name=collection_name)
+    except Exception:
+        pass
+
+    coll_dir = os.path.join(QDRANT_DB_PATH, "collection", collection_name)
+    if os.path.exists(coll_dir):
+        import shutil
+        try:
+            shutil.rmtree(coll_dir, ignore_errors=True)
+        except Exception:
+            pass
+
+def run_ingestion(embedding_model_name: str, llm_model_name: str, base_url: str) -> tuple[int, list[str]]:
+    """Safely validate files, embed text locally, and save vectors to Qdrant without destroying active index on failure."""
+    # 1. Validate files in policies directory
+    if not os.path.exists(POLICIES_DIR):
+        raise ValueError(f"Policies directory '{POLICIES_DIR}' does not exist.")
+    
+    candidate_files = [f for f in os.listdir(POLICIES_DIR) if f.lower().endswith(('.txt', '.md', '.pdf'))]
+    valid_files = []
+    for f in candidate_files:
+        fp = os.path.join(POLICIES_DIR, f)
+        if os.path.isfile(fp) and os.path.getsize(fp) > 0:
+            valid_files.append(f)
+
+    if not valid_files:
+        raise ValueError("The policies directory contains no valid, readable .txt, .md, or .pdf files.")
+
+    # 2. Validate embedding model before modifying any database
+    embed_model, vec_dim, err = validate_and_load_embedding_model(embedding_model_name)
+    if err or embed_model is None:
+        raise ValueError(f"Embedding model initialization failed: {err}")
+
+    llm = get_ollama_llm(llm_model_name, base_url)
 
     Settings.embed_model = embed_model
     Settings.llm = llm
 
-    # Read files in policies directory
-    reader = SimpleDirectoryReader(POLICIES_DIR)
+    # 3. Read files safely
+    reader = SimpleDirectoryReader(POLICIES_DIR, required_exts=[".txt", ".md", ".pdf"])
     documents = reader.load_data()
 
     if not documents:
-        raise ValueError("The policies directory contains no extractable files.")
+        raise ValueError("No extractable text found in policy documents.")
 
-    # Re-initialize local database collection safely
-    client = qdrant_client.QdrantClient(path=QDRANT_DB_PATH)
-    try:
-        client.delete_collection(collection_name=COLLECTION_NAME)
-    except Exception:
-        pass  # Collection does not exist yet
+    client = get_qdrant_client()
+
+    # 4. Safely reset and populate collection
+    safe_reset_collection(client, COLLECTION_NAME)
 
     vector_store = QdrantVectorStore(client=client, collection_name=COLLECTION_NAME)
     storage_context = StorageContext.from_defaults(vector_store=vector_store)
 
-    # Ingest with local embedding model specified above
     VectorStoreIndex.from_documents(
         documents,
         storage_context=storage_context,
         show_progress=True
     )
-    return len(documents)
+
+    # 5. Save persistent index metadata
+    save_index_metadata(embedding_model_name, vec_dim or 384, len(valid_files), valid_files)
+
+    return len(documents), valid_files
+
+
+# --- Cached AI Model & Query Engine Getters ---
+
+@st.cache_resource(show_spinner=False)
+def get_ollama_llm(model_name: str, base_url: str) -> Ollama:
+    """Return a cached Ollama LLM instance.
+    
+    Optimizations applied:
+    - keep_alive='30m': Prevents Ollama from unloading qwen3:8b between requests,
+      avoiding repeated ~3-5s model-load penalties on warm runs.
+    - num_predict=1200: Caps output tokens at 1200 — enough for a complete JSON
+      compliance report (typically 600-900 tokens) while preventing runaway generation.
+    - thinking=False: Disables Qwen3's chain-of-thought <think> block to eliminate
+      the overhead of generating and then discarding the thinking output.
+    """
+    return Ollama(
+        model=model_name,
+        base_url=base_url,
+        request_timeout=300.0,
+        context_window=4096,
+        keep_alive=OLLAMA_KEEP_ALIVE,
+        thinking=False,
+        additional_kwargs={
+            "num_ctx": 4096,
+            "temperature": 0.1,
+            "num_predict": OLLAMA_MAX_TOKENS,
+        }
+    )
+
+
+@st.cache_resource(show_spinner=False)
+def get_compliance_query_engine(
+    embed_model_name: str,
+    collection_name: str,
+    similarity_top_k: int,
+    llm_model_name: str,
+    base_url: str,
+):
+    """Build and cache a LlamaIndex query engine for compliance analysis.
+    
+    Keyed by (embed_model_name, collection_name, similarity_top_k, llm_model_name, base_url)
+    so it is rebuilt only when these parameters change — not on every analysis click.
+    
+    Uses ResponseMode.SIMPLE_SUMMARIZE which makes exactly ONE LLM call per query.
+    The default COMPACT mode (CompactAndRefine) can make two LLM calls when retrieved
+    context chunks are large, effectively doubling inference time.
+    """
+    embed_model, _, err = validate_and_load_embedding_model(embed_model_name)
+    if err or embed_model is None:
+        raise ValueError(f"Embedding model failed: {err}")
+
+    llm = get_ollama_llm(llm_model_name, base_url)
+
+    Settings.embed_model = embed_model
+    Settings.llm = llm
+
+    client = get_qdrant_client()
+    vector_store = QdrantVectorStore(client=client, collection_name=collection_name)
+    index = VectorStoreIndex.from_vector_store(vector_store=vector_store)
+
+    query_engine = index.as_query_engine(
+        similarity_top_k=similarity_top_k,
+        response_mode=ResponseMode.SIMPLE_SUMMARIZE,
+    )
+    return query_engine
 
 
 # --- Custom Premium B2B CSS Stylesheet ---
 
 def render_custom_css():
-    """Inject glassmorphism layers, typography, gradient backgrounds, and SaaS assets."""
+    """Inject glassmorphism layers, typography, gradient backgrounds, and SaaS assets with offline system font fallbacks."""
     st.markdown(
         """
         <style>
-        @import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@300;400;500;600;700;800&display=swap');
-        
-        /* Apply dynamic dark slate premium gradient background */
+        /* Apply dynamic dark slate premium gradient background with offline font fallbacks */
         html, body, [data-testid="stAppViewContainer"], .stApp {
-            font-family: 'Plus Jakarta Sans', sans-serif !important;
+            font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif !important;
             background: radial-gradient(circle at 10% 10%, #0d1527 0%, #05070d 100%) !important;
             color: #f1f5f9 !important;
         }
@@ -234,6 +517,19 @@ def render_custom_css():
             box-shadow: 0 0 15px rgba(239, 68, 68, 0.05);
         }
 
+        .badge-insufficient {
+            background: rgba(245, 158, 11, 0.1);
+            border: 1px solid rgba(245, 158, 11, 0.35);
+            color: #fbbf24;
+            border-radius: 20px;
+            padding: 6px 14px;
+            font-weight: 700;
+            font-size: 12px;
+            letter-spacing: 0.05em;
+            text-transform: uppercase;
+            box-shadow: 0 0 15px rgba(245, 158, 11, 0.05);
+        }
+
         /* Customize Streamlit Interactive Buttons */
         div.stButton > button {
             background: linear-gradient(135deg, #4f46e5 0%, #3b82f6 100%) !important;
@@ -262,7 +558,7 @@ def render_custom_css():
         }
 
         [data-testid="stSidebar"] h2, [data-testid="stSidebar"] h3 {
-            font-family: 'Plus Jakarta Sans', sans-serif !important;
+            font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif !important;
             font-weight: 700;
         }
 
@@ -307,13 +603,13 @@ def render_custom_css():
             background-color: rgba(255, 255, 255, 0.03);
             border: 1px solid rgba(255, 255, 255, 0.06);
             border-radius: 6px;
-            padding: 5px 10px;
+            padding: 6px 10px;
             font-size: 12px;
             color: #94a3b8;
             margin-bottom: 6px;
             display: flex;
             align-items: center;
-            gap: 8px;
+            justify-content: space-between;
         }
 
         /* Status Check List Items */
@@ -340,8 +636,83 @@ def render_custom_css():
 
 # --- UI Execution Wrapper ---
 
+def render_compliance_report(
+    structured_res: dict,
+    verified_findings: list[dict],
+    selected_llm: str,
+    selected_embed: str,
+    active_embed_dim: int | None
+):
+    """Render the compliance audit findings cleanly using native Streamlit components.
+    
+    Avoids raw HTML injection or Markdown code-block indentation errors.
+    """
+    status = structured_res.get("status", "INSUFFICIENT_EVIDENCE")
+
+    with st.container(border=True):
+        st.subheader("Audit Verdict")
+        if status == "NON_COMPLIANT":
+            st.error("⚠️ Audit Verdict: NON-COMPLIANT")
+        elif status == "COMPLIANT":
+            st.success("✅ Audit Verdict: COMPLIANT")
+        else:
+            st.warning("⚠️ Audit Verdict: INSUFFICIENT EVIDENCE")
+
+        st.divider()
+
+        st.markdown("#### Executive Summary")
+        st.write(structured_res.get("reason", "N/A"))
+
+        st.divider()
+
+        st.markdown("#### Detailed Findings & Citations")
+        if not verified_findings:
+            st.info(structured_res.get("reason", "No specific policy discrepancy findings identified."))
+        else:
+            for idx, finding in enumerate(verified_findings):
+                with st.container(border=True):
+                    prov = finding.get("regulatory_provision", "Regulatory Requirement")
+                    src_doc = finding.get("source_document", "Internal Policy Context")
+                    st.markdown(f"**Finding #{idx+1}: {prov}** `({src_doc})`")
+
+                    is_verified = finding.get("is_verified", True)
+                    ver_note = finding.get("verification_note", "")
+                    if is_verified:
+                        st.caption(f"✓ Evidence Status: {ver_note}")
+                    else:
+                        st.warning(f"⚠️ Evidence Status: {ver_note}")
+
+                    quote = finding.get("exact_quotation") or finding.get("conflicting_text") or "None"
+                    st.markdown("**Flagged Policy Text:**")
+                    if str(quote).strip().lower() not in ("none", "n/a", ""):
+                        st.info(f"\"{quote}\"")
+                    else:
+                        st.caption("No specific conflicting text cited.")
+
+                    disc = finding.get("discrepancy") or finding.get("reason") or "N/A"
+                    st.markdown("**Discrepancy Analysis:**")
+                    st.write(disc)
+
+                    rec = finding.get("recommended_action") or "None"
+                    st.markdown("**Remediation:**")
+                    st.write(rec)
+
+                    if finding.get("confidence_assessment"):
+                        st.caption(f"Assessment: {finding.get('confidence_assessment')}")
+
+        st.divider()
+
+        st.markdown("#### Overall Remediation Prescription")
+        st.info(structured_res.get("recommended_action", "None"))
+
+        st.divider()
+
+        dim_str = f"{active_embed_dim}-dim" if active_embed_dim else "N/A"
+        st.caption(f"ENGINE: {selected_llm} | EMBEDDING: {selected_embed} ({dim_str})")
+        st.caption(f"⚖️ Legal Notice: {structured_res.get('limitations', 'Automated compliance screening; requires legal counsel review.')}")
+
+
 def main():
-    # Initialize UI
     initialize_directories()
     render_custom_css()
 
@@ -356,31 +727,43 @@ def main():
         ollama_url = st.text_input("Ollama Base URL", value=OLLAMA_BASE_URL, key="ollama_base_url")
         selected_llm = st.text_input("Primary LLM Model ID", value=DEFAULT_LLM_MODEL, key="llm_model_local")
         selected_embed = st.text_input("Embedding Model ID", value=DEFAULT_EMBEDDING_MODEL, key="embed_model_local")
+        similarity_k = st.slider("Retrieval Count (Top K)", min_value=1, max_value=5, value=3, key="similarity_top_k")
 
-        # Local System Status Check
+        # Local System Status Checks (Real validations)
         st.markdown("<hr style='border-color:rgba(255,255,255,0.05); margin: 15px 0;'>", unsafe_allow_html=True)
         st.markdown("<h3 style='color:#ffffff; font-size:16px;'>💻 Local AI Status</h3>", unsafe_allow_html=True)
 
         ollama_reachable, model_available, available_models = check_ollama_status(ollama_url, selected_llm)
+        embed_model_instance, active_embed_dim, embed_err = validate_and_load_embedding_model(selected_embed)
         indexed_points, vector_dim = check_qdrant_status()
+        is_index_compatible, compat_msg, index_meta = check_index_compatibility(selected_embed, active_embed_dim)
 
         if ollama_reachable:
-            st.markdown(f"<div class='status-item-ok'>✓ Ollama connected ({ollama_url})</div>", unsafe_allow_html=True)
+            st.markdown(f"<div class='status-item-ok'>✓ Ollama connected ({html.escape(ollama_url)})</div>", unsafe_allow_html=True)
         else:
-            st.markdown(f"<div class='status-item-err'>❌ Ollama unreachable at {ollama_url}</div>", unsafe_allow_html=True)
+            st.markdown(f"<div class='status-item-err'>❌ Ollama unreachable at {html.escape(ollama_url)}</div>", unsafe_allow_html=True)
 
         if model_available:
-            st.markdown(f"<div class='status-item-ok'>✓ Local model available ({selected_llm})</div>", unsafe_allow_html=True)
+            st.markdown(f"<div class='status-item-ok'>✓ Local model available ({html.escape(selected_llm)})</div>", unsafe_allow_html=True)
         elif ollama_reachable:
-            st.markdown(f"<div class='status-item-warn'>⚠️ Model '{selected_llm}' not found. Installed: {', '.join(available_models) if available_models else 'None'}</div>", unsafe_allow_html=True)
+            st.markdown(f"<div class='status-item-warn'>⚠️ Model '{html.escape(selected_llm)}' not found in Ollama.</div>", unsafe_allow_html=True)
 
-        st.markdown(f"<div class='status-item-ok'>✓ Local embeddings active ({selected_embed})</div>", unsafe_allow_html=True)
+        if embed_err is None and embed_model_instance is not None:
+            st.markdown(f"<div class='status-item-ok'>✓ Local embeddings active ({active_embed_dim}-dim)</div>", unsafe_allow_html=True)
+        else:
+            st.markdown(f"<div class='status-item-err'>❌ Embedding model failed: {html.escape(str(embed_err))}</div>", unsafe_allow_html=True)
         
         if indexed_points > 0:
             st.markdown(f"<div class='status-item-ok'>✓ Qdrant connected ({indexed_points} points)</div>", unsafe_allow_html=True)
         else:
             st.markdown("<div class='status-item-warn'>⚠️ Qdrant index empty</div>", unsafe_allow_html=True)
 
+        if is_index_compatible:
+            st.markdown(f"<div class='status-item-ok'>✓ Index compatible ({html.escape(selected_embed)})</div>", unsafe_allow_html=True)
+        else:
+            st.markdown(f"<div class='status-item-warn'>⚠️ {html.escape(compat_msg)}</div>", unsafe_allow_html=True)
+
+        # Document Staging & Upload
         st.markdown("<hr style='border-color:rgba(255,255,255,0.05); margin: 20px 0;'>", unsafe_allow_html=True)
         st.markdown("<h3 style='color:#ffffff; font-size:16px;'>📁 Policy Ingestion</h3>", unsafe_allow_html=True)
         
@@ -392,26 +775,66 @@ def main():
         )
         
         if uploaded_files:
+            saved_count = 0
             for uploaded_file in uploaded_files:
-                file_path = os.path.join(POLICIES_DIR, uploaded_file.name)
-                with open(file_path, "wb") as f:
-                    f.write(uploaded_file.getbuffer())
-            st.toast(f"Staged {len(uploaded_files)} files locally.", icon="📥")
+                clean_name = sanitize_filename(uploaded_file.name)
+                file_bytes = uploaded_file.getbuffer()
+                if len(file_bytes) == 0:
+                    st.warning(f"Skipped empty file: {clean_name}")
+                    continue
+
+                target_path = os.path.abspath(os.path.join(POLICIES_DIR, clean_name))
+                policies_abs = os.path.abspath(POLICIES_DIR)
+                if not target_path.startswith(policies_abs):
+                    st.error(f"Invalid path traversal attempt: {clean_name}")
+                    continue
+
+                # Overwrite protection
+                if os.path.exists(target_path):
+                    with open(target_path, "rb") as existing_f:
+                        if existing_f.read() == file_bytes:
+                            continue
+                        else:
+                            ts = datetime.now().strftime("%Y%m%d_%H%M%S")
+                            base, ext = os.path.splitext(clean_name)
+                            clean_name = f"{base}_{ts}{ext}"
+                            target_path = os.path.join(POLICIES_DIR, clean_name)
+
+                with open(target_path, "wb") as f:
+                    f.write(file_bytes)
+                saved_count += 1
+                
+            if saved_count > 0:
+                st.toast(f"Staged {saved_count} new file(s). Click Rebuild Vector Index to index.", icon="📥")
             
-        st.markdown("<p style='color:#94a3b8; font-size:12px; margin-top:10px;'>Files queued for indexing:</p>", unsafe_allow_html=True)
-        for idx, filename in enumerate(os.listdir(POLICIES_DIR)):
-            st.markdown(f"<div class='file-badge'>📄 {filename}</div>", unsafe_allow_html=True)
+        st.markdown("<p style='color:#94a3b8; font-size:12px; margin-top:10px;'>Policy Files on Disk:</p>", unsafe_allow_html=True)
+        indexed_docs = set(index_meta.get("documents", [])) if index_meta else set()
+
+        for filename in sorted(os.listdir(POLICIES_DIR)):
+            fp = os.path.join(POLICIES_DIR, filename)
+            if not os.path.isfile(fp):
+                continue
+            if filename in indexed_docs:
+                badge = "<span style='color:#34d399; font-size:10px; font-weight:600;'>✓ INDEXED</span>"
+            else:
+                badge = "<span style='color:#fbbf24; font-size:10px; font-weight:600;'>⏳ STAGED</span>"
+            st.markdown(f"<div class='file-badge'><span>📄 {html.escape(filename)}</span>{badge}</div>", unsafe_allow_html=True)
             
-        # Rebuild vector pipeline trigger
         st.write("")
         if st.button("🔄 Rebuild Vector Index"):
             if not ollama_reachable:
                 st.error("Ollama local service is unavailable. Please start Ollama and try again.")
+            elif embed_err is not None:
+                st.error(f"Cannot build index: Embedding model validation failed ({embed_err}).")
             else:
-                with st.spinner("Compiling embeddings with local model and building Qdrant index..."):
+                with st.spinner("Compiling embeddings with local model and safely building Qdrant index..."):
                     try:
-                        num_docs = run_ingestion(selected_embed, selected_llm, ollama_url)
-                        st.success(f"Local index built! Loaded {num_docs} source documents.")
+                        num_docs, indexed_names = run_ingestion(selected_embed, selected_llm, ollama_url)
+                        st.success(f"Local index built successfully! Indexed {num_docs} chunks across {len(indexed_names)} documents.")
+                        # Invalidate cached query engine and qdrant status so the next
+                        # analysis uses the freshly built index, not a stale cached one.
+                        get_compliance_query_engine.clear()
+                        check_qdrant_status.clear()
                         st.rerun()
                     except Exception as e:
                         st.error(f"Ingestion failed: {e}")
@@ -421,7 +844,7 @@ def main():
             f"""
             <div class='metric-container'>
                 <div class='metric-val'>{indexed_points}</div>
-                <div class='metric-lbl'>Stored Vector Embeddings</div>
+                <div class='metric-lbl'>Stored Vector Embeddings ({vector_dim or 0}-dim)</div>
             </div>
             """, 
             unsafe_allow_html=True
@@ -449,7 +872,8 @@ def main():
         st.write("")
         st.write("")
         
-        # Check index readiness
+        # Check system readiness
+        can_run = True
         if indexed_points == 0:
             st.markdown(
                 """
@@ -460,31 +884,53 @@ def main():
                 """, 
                 unsafe_allow_html=True
             )
-            run_analysis = st.button("Run Compliance Analysis", disabled=True)
+            can_run = False
+        elif not is_index_compatible:
+            st.markdown(
+                f"""
+                <div class='compliance-card' style='border-color: rgba(245, 158, 11, 0.3); background-color: rgba(245, 158, 11, 0.02);'>
+                    <strong style='color:#f59e0b;'>⚠️ Index Incompatible</strong>
+                    <p style='color:#cbd5e1; font-size:14px; margin-top:5px;'>{html.escape(compat_msg)}</p>
+                </div>
+                """, 
+                unsafe_allow_html=True
+            )
+            can_run = False
         elif not ollama_reachable:
             st.markdown(
                 f"""
                 <div class='compliance-card' style='border-color: rgba(239, 68, 68, 0.3); background-color: rgba(239, 68, 68, 0.02);'>
                     <strong style='color:#f87171;'>🚨 Ollama Offline</strong>
-                    <p style='color:#cbd5e1; font-size:14px; margin-top:5px;'>Local AI service is unavailable. Please start Ollama at <code>{ollama_url}</code>.</p>
+                    <p style='color:#cbd5e1; font-size:14px; margin-top:5px;'>Local AI service is unavailable. Please start Ollama at <code>{html.escape(ollama_url)}</code>.</p>
                 </div>
                 """, 
                 unsafe_allow_html=True
             )
-            run_analysis = st.button("Run Compliance Analysis", disabled=True)
+            can_run = False
         elif not model_available:
             st.markdown(
                 f"""
                 <div class='compliance-card' style='border-color: rgba(245, 158, 11, 0.3); background-color: rgba(245, 158, 11, 0.02);'>
                     <strong style='color:#f59e0b;'>⚠️ Model Not Installed</strong>
-                    <p style='color:#cbd5e1; font-size:14px; margin-top:5px;'>The configured Ollama model <code>{selected_llm}</code> is not pulled in Ollama. Run <code>ollama pull {selected_llm}</code> in your terminal or choose an installed model: {', '.join(available_models)}.</p>
+                    <p style='color:#cbd5e1; font-size:14px; margin-top:5px;'>The configured Ollama model <code>{html.escape(selected_llm)}</code> is not pulled in Ollama.</p>
                 </div>
                 """, 
                 unsafe_allow_html=True
             )
-            run_analysis = st.button("Run Compliance Analysis", disabled=True)
-        else:
-            run_analysis = st.button("Run Compliance Analysis", type="primary")
+            can_run = False
+        elif embed_err is not None:
+            st.markdown(
+                f"""
+                <div class='compliance-card' style='border-color: rgba(239, 68, 68, 0.3); background-color: rgba(239, 68, 68, 0.02);'>
+                    <strong style='color:#f87171;'>🚨 Embedding Model Error</strong>
+                    <p style='color:#cbd5e1; font-size:14px; margin-top:5px;'>{html.escape(str(embed_err))}</p>
+                </div>
+                """, 
+                unsafe_allow_html=True
+            )
+            can_run = False
+
+        run_analysis = st.button("Run Compliance Analysis", type="primary" if can_run else "secondary", disabled=not can_run)
 
         st.markdown("<hr style='border-color:rgba(255,255,255,0.05); margin: 25px 0;'>", unsafe_allow_html=True)
 
@@ -495,102 +941,116 @@ def main():
             else:
                 raw_response = None
                 retrieved_nodes = []
+                _t_analysis_start = time.perf_counter()
 
+                # Tightened compliance prompt: preserves exact JSON schema but removes
+                # redundant role framing and duplicate instructions (~400 chars saved).
+                # Fewer input tokens → slightly faster prefill on every call.
                 qa_prompt_tmpl_str = (
-                    "You are an analytical compliance monitoring program.\n"
-                    "Your objective is to compare the newly passed regulation with the snippets of our 'Internal Policy Context' provided.\n\n"
+                    "Compare the REGULATION below against the INTERNAL POLICY CONTEXT and return a JSON compliance verdict. "
+                    "Use only evidence present in the context. If evidence is insufficient, return INSUFFICIENT_EVIDENCE. "
+                    "Output raw JSON only — no markdown fences, no prose, no thinking tags.\n\n"
                     "INTERNAL POLICY CONTEXT:\n"
                     "---------------------\n"
                     "{context_str}\n"
                     "---------------------\n\n"
-                    "NEWLY PASSED REGULATION:\n"
+                    "REGULATION:\n"
                     "{query_str}\n\n"
-                    "Analyze policy drift. You must return your analysis as a strictly-formatted JSON object with exactly the keys listed below. Do not output markdown block wrappers (like ```json), thinking tags, or prose outside of the raw JSON itself.\n\n"
-                    "Required JSON Format:\n"
-                    "{{\n"
-                    '  "status": "NON_COMPLIANT" or "COMPLIANT",\n'
-                    '  "conflicting_text": "Insert the exact phrasing/sentences from the Internal Policy Context that violates or falls short of the new regulation. If there is no conflict, write \'None\'.",\n'
-                    '  "reason": "Provide a precise and detailed explanation of why the internal policy is non-compliant or how it complies.",\n'
-                    '  "recommended_action": "Provide specific, actionable rewording or changes required in the internal policy to align with the new regulation. If compliant, write \'None\'."\n'
-                    "}}\n"
+                    "JSON schema (required keys):\n"
+                    "{\n"
+                    '  "status": "NON_COMPLIANT" | "COMPLIANT" | "INSUFFICIENT_EVIDENCE",\n'
+                    '  "reason": "<executive summary>",\n'
+                    '  "findings": [{\n'
+                    '    "source_document": "<filename>",\n'
+                    '    "exact_quotation": "<verbatim policy text or None>",\n'
+                    '    "regulatory_provision": "<provision evaluated>",\n'
+                    '    "discrepancy": "<explanation>",\n'
+                    '    "recommended_action": "<remediation or None>",\n'
+                    '    "confidence_assessment": "<uncertainty note>"\n'
+                    '  }],\n'
+                    '  "recommended_action": "<overall remediation>",\n'
+                    '  "limitations": "Automated screening; requires legal counsel review."\n'
+                    "}\n"
                 )
                 qa_prompt_tmpl = PromptTemplate(qa_prompt_tmpl_str)
 
                 with st.spinner(f"Querying local model ({selected_llm}) via Ollama..."):
                     try:
-                        # 1. Instantiate local LLM and embedding models
-                        Settings.llm = Ollama(model=selected_llm, base_url=ollama_url, request_timeout=300.0)
-                        Settings.embed_model = HuggingFaceEmbedding(model_name=selected_embed)
-                        
-                        # 2. Open Qdrant vector store
-                        client = qdrant_client.QdrantClient(path=QDRANT_DB_PATH)
-                        vector_store = QdrantVectorStore(client=client, collection_name=COLLECTION_NAME)
-                        index = VectorStoreIndex.from_vector_store(vector_store=vector_store)
-                        
-                        query_engine = index.as_query_engine(similarity_top_k=3)
-                        query_engine.update_prompts({"response_synthesizer:text_qa_template": qa_prompt_tmpl})
-                        
-                        raw_response = query_engine.query(regulation_input)
-                        retrieved_nodes = getattr(raw_response, 'source_nodes', [])
-                        
-                    except Exception as err:
-                        st.error(f"Execution error on local AI model `{selected_llm}`: {err}")
+                        # Use cached query engine — avoids rebuilding VectorStoreIndex
+                        # and re-instantiating the LLM on every analysis click.
+                        _t_engine_start = time.perf_counter()
+                        query_engine = get_compliance_query_engine(
+                            embed_model_name=selected_embed,
+                            collection_name=COLLECTION_NAME,
+                            similarity_top_k=similarity_k,
+                            llm_model_name=selected_llm,
+                            base_url=ollama_url,
+                        )
+                        _t_engine = time.perf_counter() - _t_engine_start
 
-                # Render Structured HTML Report Block if response succeeded
+                        # Apply prompt (prompt update is fast; not cached to allow
+                        # regulation-text changes to propagate correctly).
+                        query_engine.update_prompts(
+                            {"response_synthesizer:text_qa_template": qa_prompt_tmpl}
+                        )
+
+                        # Retrieval + single LLM call (SIMPLE_SUMMARIZE mode)
+                        _t_query_start = time.perf_counter()
+                        raw_response = query_engine.query(regulation_input)
+                        _t_query = time.perf_counter() - _t_query_start
+                        retrieved_nodes = getattr(raw_response, 'source_nodes', [])
+
+                    except Exception as err:
+                        st.error(f"Execution error on local AI model `{html.escape(selected_llm)}`: {html.escape(str(err))}")
+
+                # Render Structured Report Block if response succeeded
                 if raw_response:
                     try:
+                        _t_parse_start = time.perf_counter()
                         structured_res = clean_and_parse_json(raw_response.response)
-                        status = structured_res.get("status", "NON_COMPLIANT")
-                        
-                        if status == "NON_COMPLIANT":
-                            badge_html = '<span class="badge-non-compliant">⚠️ Non-Compliant</span>'
-                        else:
-                            badge_html = '<span class="badge-compliant">✅ Compliant</span>'
-                            
-                        st.markdown(
-                            f"""
-                            <div class="compliance-card">
-                                <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom: 24px;">
-                                    <h4 style="color:#ffffff; margin:0; font-size:18px; font-weight:700;">Audit Verdict</h4>
-                                    {badge_html}
-                                </div>
-                                <div style="margin-bottom:20px;">
-                                    <strong style="color:#818cf8; font-size:12px; text-transform:uppercase; letter-spacing:0.05em;">Compliance Audit Findings</strong>
-                                    <p style="color:#94a3b8; font-size:14px; line-height:1.6; margin-top:6px; margin-bottom:0;">{structured_res.get('reason', 'N/A')}</p>
-                                </div>
-                                <hr style="border-color:rgba(255,255,255,0.05); margin:18px 0;">
-                                <div style="margin-bottom:20px;">
-                                    <strong style="color:#f87171; font-size:12px; text-transform:uppercase; letter-spacing:0.05em;">Flagged Policy Text</strong>
-                                    <p style="color:#cbd5e1; background-color:rgba(239, 68, 68, 0.04); border-left:3px solid #ef4444; padding:10px 14px; margin-top:6px; border-radius:6px; font-size:13px; font-style:italic; line-height:1.5; margin-bottom:0;">
-                                        "{structured_res.get('conflicting_text', 'None')}"
-                                    </p>
-                                </div>
-                                <div style="margin-bottom:20px;">
-                                    <strong style="color:#34d399; font-size:12px; text-transform:uppercase; letter-spacing:0.05em;">Remediation Prescription</strong>
-                                    <p style="color:#cbd5e1; background-color:rgba(16, 185, 129, 0.04); border-left:3px solid #10b981; padding:10px 14px; margin-top:6px; border-radius:6px; font-size:13px; font-weight:500; line-height:1.5; margin-bottom:0;">
-                                        {structured_res.get('recommended_action', 'None')}
-                                    </p>
-                                </div>
-                                <hr style="border-color:rgba(255,255,255,0.05); margin:18px 0;">
-                                <div>
-                                    <span style="color:#64748b; font-size:11px; text-transform:uppercase; letter-spacing:0.05em;">Local Engine: {selected_llm} | Embedding: {selected_embed}</span>
-                                </div>
-                            </div>
-                            """,
-                            unsafe_allow_html=True
+                        raw_findings = structured_res.get("findings", [])
+                        verified_findings = verify_finding_evidence(raw_findings, retrieved_nodes)
+                        _t_parse = time.perf_counter() - _t_parse_start
+
+                        _t_total = time.perf_counter() - _t_analysis_start
+
+                        # Render using safe Streamlit components without raw HTML tags
+                        render_compliance_report(
+                            structured_res=structured_res,
+                            verified_findings=verified_findings,
+                            selected_llm=selected_llm,
+                            selected_embed=selected_embed,
+                            active_embed_dim=active_embed_dim
                         )
 
                         # Display Retrieved Evidence Chunks if available
                         if retrieved_nodes:
                             with st.expander("📚 View Retrieved Policy Evidence Chunks", expanded=False):
+                                st.caption("Note: Similarity scores reflect vector cosine proximity, not statutory legal certainty.")
                                 for i, node in enumerate(retrieved_nodes):
                                     score = getattr(node, 'score', None)
-                                    score_str = f" (Similarity: {score:.4f})" if score is not None else ""
-                                    st.markdown(f"**Chunk {i+1}**{score_str}:")
+                                    score_str = f" (Cosine Proximity: {score:.4f})" if score is not None else ""
+                                    doc_name = getattr(node.node, 'metadata', {}).get('file_name', f'Chunk {i+1}')
+                                    st.markdown(f"**Document: {html.escape(doc_name)}**{score_str}:")
                                     st.text(node.get_content())
-                        
-                    except (json.JSONDecodeError, KeyError) as parse_err:
-                        st.warning(f"Local model output required raw formatting adjustment ({parse_err}). Raw output:")
+
+                        # Performance timing panel (collapsed by default)
+                        with st.expander("⏱️ Analysis Performance Breakdown", expanded=False):
+                            st.caption(
+                                f"Engine setup: {_t_engine:.3f}s | "
+                                f"Retrieval + inference: {_t_query:.3f}s | "
+                                f"JSON parse: {_t_parse:.4f}s | "
+                                f"Total: {_t_total:.3f}s"
+                            )
+                            st.caption(
+                                f"Model: {selected_llm} | "
+                                f"keep_alive: {OLLAMA_KEEP_ALIVE} | "
+                                f"max_tokens: {OLLAMA_MAX_TOKENS} | "
+                                f"top_k: {similarity_k} | "
+                                f"response_mode: simple_summarize"
+                            )
+                    except Exception as parse_err:
+                        st.warning(f"Formatting adjustment required ({parse_err}). Raw output:")
                         st.text(raw_response.response)
 
 

@@ -129,7 +129,13 @@ class TestPhase1LocalPipeline(unittest.TestCase):
         from llama_index.vector_stores.qdrant import QdrantVectorStore
 
         # 1. Setup local models
-        llm = Ollama(model=self.model_name, base_url=self.ollama_url, request_timeout=300.0)
+        llm = Ollama(
+            model=self.model_name, 
+            base_url=self.ollama_url, 
+            request_timeout=300.0,
+            context_window=4096,
+            additional_kwargs={"num_ctx": 4096, "temperature": 0.1}
+        )
         embed_model = HuggingFaceEmbedding(model_name=self.embed_model_name)
 
         Settings.llm = llm

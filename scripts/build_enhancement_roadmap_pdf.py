@@ -15,7 +15,7 @@ from reportlab.platypus import (
 )
 
 BASE_DIR = Path(__file__).resolve().parent
-OUTPUT = BASE_DIR / "AI_Compliance_Enhancement_Roadmap_Vansh_Suchitra.pdf"
+OUTPUT = BASE_DIR.parent / "docs" / "final" / "AI_Compliance_Enhancement_Roadmap_Vansh_Suchitra.pdf"
 
 def bullets(items, styles):
     return ListFlowable(

@@ -16,7 +16,7 @@ from reportlab.platypus import (
 
 
 BASE_DIR = Path(__file__).resolve().parent
-OUTPUT = BASE_DIR / "AI_Compliance_Policy_Drift_Monitor_Vansh_Suchitra_CSE_AIML_MDC-AI-301_2025_Artificial_Intelligence_and_Machine_Learning.pdf"
+OUTPUT = BASE_DIR.parent / "docs" / "final" / "AI_Compliance_Policy_Drift_Monitor_Vansh_Suchitra_CSE_AIML_MDC-AI-301_2025_Artificial_Intelligence_and_Machine_Learning.pdf"
 
 
 def bullets(items, styles):
