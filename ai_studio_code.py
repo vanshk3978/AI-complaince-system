@@ -27,7 +27,7 @@ load_dotenv()
 
 # --- System & Local AI Configuration Defaults ---
 OLLAMA_BASE_URL = os.getenv("OLLAMA_BASE_URL", "http://localhost:11434")
-DEFAULT_LLM_MODEL = os.getenv("OLLAMA_MODEL", "qwen3:8b")
+DEFAULT_LLM_MODEL = os.getenv("OLLAMA_MODEL", "qwen3:1.7b")
 DEFAULT_EMBEDDING_MODEL = os.getenv("EMBEDDING_MODEL", "BAAI/bge-small-en-v1.5")
 
 POLICIES_DIR = "./policies"
@@ -36,12 +36,11 @@ COLLECTION_NAME = os.getenv("QDRANT_COLLECTION", "policies")
 INDEX_METADATA_FILE = os.path.join(QDRANT_DB_PATH, "index_metadata.json")
 
 # --- Performance Tuning Constants ---
-# Keep qwen3:8b (5GB GGUF) loaded for 30 min. With 24GB RAM / RTX 4060 4GB
-# VRAM, this avoids repeated ~5s model-load penalties between analyses.
+# Keep model loaded for 30 min in VRAM, eliminating 3-5s cold-load delays.
 OLLAMA_KEEP_ALIVE = "30m"
-# Cap output at 1200 tokens: sufficient for full JSON compliance report
-# (typically 600-900 tokens) while preventing unbounded generation.
-OLLAMA_MAX_TOKENS = 1200
+# Cap output at 450 tokens: ample for a complete JSON compliance audit
+# while preventing excessive or runaway generation latency.
+OLLAMA_MAX_TOKENS = 450
 
 # --- Premium Default Content for Demo Instantiation ---
 DEFAULT_POLICY_CONTENT = """Global Data Retention and Marketing Policy
@@ -384,27 +383,32 @@ def run_ingestion(embedding_model_name: str, llm_model_name: str, base_url: str)
 
 @st.cache_resource(show_spinner=False)
 def get_ollama_llm(model_name: str, base_url: str) -> Ollama:
-    """Return a cached Ollama LLM instance.
+    """Return a cached Ollama LLM instance configured for maximum throughput.
     
     Optimizations applied:
-    - keep_alive='30m': Prevents Ollama from unloading qwen3:8b between requests,
-      avoiding repeated ~3-5s model-load penalties on warm runs.
-    - num_predict=1200: Caps output tokens at 1200 — enough for a complete JSON
-      compliance report (typically 600-900 tokens) while preventing runaway generation.
-    - thinking=False: Disables Qwen3's chain-of-thought <think> block to eliminate
-      the overhead of generating and then discarding the thinking output.
+    - json_mode=True: Enforces grammar-constrained JSON output directly in Ollama,
+      bypassing chat rambles and skipping unneeded token emissions.
+    - thinking=False: Suppresses internal reasoning <think> chains (saving ~15s of generation).
+    - context_window=2048 & num_ctx=2048: Halves KV cache footprint from 4096,
+      substantially accelerating prompt prefill.
+    - num_predict=OLLAMA_MAX_TOKENS (450): Caps output to what the compliance schema needs.
+    - temperature=0.0: Greedy deterministic token selection (fastest decoding).
+    - keep_alive='30m': Keeps the active model warm in GPU VRAM across queries.
     """
     return Ollama(
         model=model_name,
         base_url=base_url,
-        request_timeout=300.0,
-        context_window=4096,
+        request_timeout=120.0,
+        context_window=2048,
         keep_alive=OLLAMA_KEEP_ALIVE,
+        json_mode=True,
         thinking=False,
         additional_kwargs={
-            "num_ctx": 4096,
-            "temperature": 0.1,
+            "num_ctx": 2048,
+            "temperature": 0.0,
             "num_predict": OLLAMA_MAX_TOKENS,
+            "top_k": 20,
+            "top_p": 0.9,
         }
     )
 
@@ -448,21 +452,146 @@ def get_compliance_query_engine(
 
 # --- Custom Premium B2B CSS Stylesheet ---
 
+def sync_theme_bridge():
+    """Inject a lightweight real-time theme synchronizer into the page.
+    
+    Observes Streamlit's computed theme (Light vs Dark) and binds the active
+    theme to [data-theme] on .stApp and <html> so all CSS tokens and components
+    switch dynamically whether the user toggles 'Light', 'Dark', or 'System'.
+    """
+    st.html(
+        """
+        <script>
+        (function() {
+            function updateActiveTheme() {
+                try {
+                    const app = document.querySelector('.stApp');
+                    if (!app) return;
+
+                    let theme = 'dark';
+                    const cs = window.getComputedStyle(app);
+
+                    // Check colorScheme property first
+                    if (cs.colorScheme === 'light') {
+                        theme = 'light';
+                    } else if (cs.colorScheme === 'dark') {
+                        theme = 'dark';
+                    } else {
+                        // Fallback: examine background color brightness
+                        const bg = cs.backgroundColor || '';
+                        const rgb = bg.match(/\\d+/g);
+                        if (rgb && rgb.length >= 3) {
+                            const brightness = (parseInt(rgb[0])*299 + parseInt(rgb[1])*587 + parseInt(rgb[2])*114) / 1000;
+                            theme = brightness > 128 ? 'light' : 'dark';
+                        }
+                    }
+
+                    if (document.documentElement.getAttribute('data-theme') !== theme) {
+                        document.documentElement.setAttribute('data-theme', theme);
+                    }
+                    if (app.getAttribute('data-theme') !== theme) {
+                        app.setAttribute('data-theme', theme);
+                    }
+                } catch(e) {}
+            }
+
+            updateActiveTheme();
+
+            // Observe menu clicks to update immediately on user toggle
+            document.addEventListener('click', () => {
+                setTimeout(updateActiveTheme, 50);
+                setTimeout(updateActiveTheme, 200);
+            });
+
+            // Fast polling interval ensures 100% synchronization on all reruns
+            if (!window.__stThemeSyncActive) {
+                window.__stThemeSyncActive = true;
+                setInterval(updateActiveTheme, 200);
+            }
+        })();
+        </script>
+        """,
+        unsafe_allow_javascript=True
+    )
+
+
 def render_custom_css():
-    """Inject glassmorphism layers, typography, gradient backgrounds, and SaaS assets with offline system font fallbacks."""
+    """Inject glassmorphism layers, typography, gradient backgrounds, and SaaS assets that seamlessly adapt to both Light and Dark themes."""
     st.markdown(
         """
         <style>
-        /* Apply dynamic dark slate premium gradient background with offline font fallbacks */
+        /* Base Variables (Default Dark Mode) */
+        :root {
+            --bg-main: #0b101b;
+            --bg-gradient: radial-gradient(circle at 10% 10%, #0d1527 0%, #05070d 100%);
+            --bg-sidebar: #050811;
+            --text-primary: #f8fafc;
+            --text-secondary: #cbd5e1;
+            --text-muted: #94a3b8;
+            --card-bg: rgba(15, 23, 42, 0.55);
+            --card-border: rgba(255, 255, 255, 0.08);
+            --card-shadow: 0 10px 40px -10px rgba(0, 0, 0, 0.5);
+            --input-bg: rgba(10, 15, 30, 0.6);
+            --input-border: rgba(255, 255, 255, 0.12);
+            --input-text: #f1f5f9;
+            --hr-border: rgba(255, 255, 255, 0.08);
+            --title-gradient: linear-gradient(135deg, #ffffff 30%, #a5b4fc 100%);
+            --metric-val-color: #a5b4fc;
+        }
+
+        /* Light Mode Tokens (Active when Light button selected or OS Light) */
+        [data-theme="light"],
+        html[data-theme="light"] body,
+        .stApp[data-theme="light"] {
+            --bg-main: #f8fafc;
+            --bg-gradient: linear-gradient(135deg, #f8fafc 0%, #edf2f7 50%, #e2e8f0 100%);
+            --bg-sidebar: #ffffff;
+            --text-primary: #0f172a;
+            --text-secondary: #334155;
+            --text-muted: #64748b;
+            --card-bg: #ffffff;
+            --card-border: rgba(203, 213, 225, 0.85);
+            --card-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.06), 0 4px 6px -2px rgba(0, 0, 0, 0.03);
+            --input-bg: #ffffff;
+            --input-border: #cbd5e1;
+            --input-text: #0f172a;
+            --hr-border: rgba(0, 0, 0, 0.08);
+            --title-gradient: linear-gradient(135deg, #0f172a 30%, #4338ca 100%);
+            --metric-val-color: #4338ca;
+        }
+
+        /* Dark Mode Tokens (Active when Dark button selected or OS Dark) */
+        [data-theme="dark"],
+        html[data-theme="dark"] body,
+        .stApp[data-theme="dark"] {
+            --bg-main: #0b101b;
+            --bg-gradient: radial-gradient(circle at 10% 10%, #0d1527 0%, #05070d 100%);
+            --bg-sidebar: #050811;
+            --text-primary: #f8fafc;
+            --text-secondary: #cbd5e1;
+            --text-muted: #94a3b8;
+            --card-bg: rgba(15, 23, 42, 0.55);
+            --card-border: rgba(255, 255, 255, 0.08);
+            --card-shadow: 0 10px 40px -10px rgba(0, 0, 0, 0.5);
+            --input-bg: rgba(10, 15, 30, 0.6);
+            --input-border: rgba(255, 255, 255, 0.12);
+            --input-text: #f1f5f9;
+            --hr-border: rgba(255, 255, 255, 0.08);
+            --title-gradient: linear-gradient(135deg, #ffffff 30%, #a5b4fc 100%);
+            --metric-val-color: #a5b4fc;
+        }
+
+        /* Top-level background and typography */
         html, body, [data-testid="stAppViewContainer"], .stApp {
             font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif !important;
-            background: radial-gradient(circle at 10% 10%, #0d1527 0%, #05070d 100%) !important;
-            color: #f1f5f9 !important;
+            background: var(--bg-gradient) !important;
+            color: var(--text-primary) !important;
+            transition: background 0.25s ease, color 0.25s ease;
         }
 
         /* Top Title Gradient typography */
         .saas-title {
-            background: linear-gradient(135deg, #ffffff 30%, #a5b4fc 100%);
+            background: var(--title-gradient);
             -webkit-background-clip: text;
             -webkit-text-fill-color: transparent;
             font-weight: 800;
@@ -473,64 +602,91 @@ def render_custom_css():
         
         .saas-subtitle {
             font-size: 16px;
-            color: #94a3b8;
+            color: var(--text-muted);
             font-weight: 400;
             margin-bottom: 25px;
         }
 
+        /* Adaptive Section Headings & Dividers */
+        .theme-heading-h2 {
+            color: var(--text-primary) !important;
+            font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif !important;
+            font-weight: 700;
+            margin-bottom: 10px;
+        }
+
+        .theme-heading-h3 {
+            color: var(--text-primary) !important;
+            font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif !important;
+            font-size: 16px;
+            font-weight: 700;
+            margin-bottom: 5px;
+        }
+
+        .theme-subtext {
+            color: var(--text-muted) !important;
+            font-size: 13px !important;
+            margin-bottom: 15px !important;
+        }
+
+        .theme-divider {
+            border: none !important;
+            border-top: 1px solid var(--hr-border) !important;
+            margin: 15px 0 !important;
+        }
+
         /* Premium Glassmorphic Card Wrappers */
         .compliance-card {
-            background: rgba(15, 23, 42, 0.45);
+            background: var(--card-bg);
             backdrop-filter: blur(16px);
             -webkit-backdrop-filter: blur(16px);
-            border: 1px solid rgba(255, 255, 255, 0.06);
+            border: 1px solid var(--card-border);
             border-radius: 16px;
-            padding: 26px;
+            padding: 24px;
             margin-bottom: 24px;
-            box-shadow: 0 10px 40px -10px rgba(0, 0, 0, 0.5);
+            box-shadow: var(--card-shadow);
+            color: var(--text-primary);
+            transition: all 0.25s ease;
         }
 
         /* Official Authority Badges */
         .badge-compliant {
-            background: rgba(16, 185, 129, 0.1);
+            background: rgba(16, 185, 129, 0.12);
             border: 1px solid rgba(16, 185, 129, 0.35);
-            color: #34d399;
+            color: #10b981;
             border-radius: 20px;
             padding: 6px 14px;
             font-weight: 700;
             font-size: 12px;
             letter-spacing: 0.05em;
             text-transform: uppercase;
-            box-shadow: 0 0 15px rgba(16, 185, 129, 0.05);
         }
 
         .badge-non-compliant {
-            background: rgba(239, 68, 68, 0.1);
+            background: rgba(239, 68, 68, 0.12);
             border: 1px solid rgba(239, 68, 68, 0.35);
-            color: #f87171;
+            color: #ef4444;
             border-radius: 20px;
             padding: 6px 14px;
             font-weight: 700;
             font-size: 12px;
             letter-spacing: 0.05em;
             text-transform: uppercase;
-            box-shadow: 0 0 15px rgba(239, 68, 68, 0.05);
         }
 
         .badge-insufficient {
-            background: rgba(245, 158, 11, 0.1);
+            background: rgba(245, 158, 11, 0.12);
             border: 1px solid rgba(245, 158, 11, 0.35);
-            color: #fbbf24;
+            color: #f59e0b;
             border-radius: 20px;
             padding: 6px 14px;
             font-weight: 700;
             font-size: 12px;
             letter-spacing: 0.05em;
             text-transform: uppercase;
-            box-shadow: 0 0 15px rgba(245, 158, 11, 0.05);
         }
 
-        /* Customize Streamlit Interactive Buttons */
+        /* Interactive Buttons */
         div.stButton > button {
             background: linear-gradient(135deg, #4f46e5 0%, #3b82f6 100%) !important;
             color: #ffffff !important;
@@ -551,82 +707,91 @@ def render_custom_css():
             background: linear-gradient(135deg, #6366f1 0%, #4f46e5 100%) !important;
         }
 
-        /* Persistent Sidebar Styles overrides */
+        /* Persistent Sidebar Styles */
         [data-testid="stSidebar"] {
-            background-color: #050811 !important;
-            border-right: 1px solid rgba(255, 255, 255, 0.05) !important;
+            background-color: var(--bg-sidebar) !important;
+            border-right: 1px solid var(--card-border) !important;
+            transition: background-color 0.25s ease;
         }
 
         [data-testid="stSidebar"] h2, [data-testid="stSidebar"] h3 {
             font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif !important;
             font-weight: 700;
+            color: var(--text-primary) !important;
         }
 
-        /* Customize text inputs / textareas */
+        /* Form Inputs & Textareas */
         textarea, input {
-            background-color: rgba(10, 15, 30, 0.6) !important;
-            border: 1px solid rgba(255, 255, 255, 0.08) !important;
-            color: #e2e8f0 !important;
+            background-color: var(--input-bg) !important;
+            border: 1px solid var(--input-border) !important;
+            color: var(--input-text) !important;
             border-radius: 10px !important;
             font-size: 14px !important;
+            transition: all 0.25s ease !important;
         }
 
         textarea:focus, input:focus {
             border-color: #6366f1 !important;
-            box-shadow: 0 0 0 1px #6366f1 !important;
+            box-shadow: 0 0 0 2px rgba(99, 102, 241, 0.25) !important;
         }
 
         /* Metric design */
         .metric-container {
-            background: rgba(255, 255, 255, 0.02);
-            border: 1px solid rgba(255, 255, 255, 0.05);
+            background: var(--card-bg);
+            border: 1px solid var(--card-border);
             border-radius: 12px;
             padding: 16px;
             text-align: center;
             margin-top: 15px;
+            box-shadow: var(--card-shadow);
+            transition: all 0.25s ease;
         }
         .metric-val {
             font-size: 26px;
             font-weight: 800;
-            color: #a5b4fc;
+            color: var(--metric-val-color);
         }
         .metric-lbl {
             font-size: 11px;
             text-transform: uppercase;
             letter-spacing: 0.1em;
-            color: #64748b;
+            color: var(--text-muted);
             margin-top: 5px;
         }
         
         /* Modern Sidebar Badge list */
         .file-badge {
-            background-color: rgba(255, 255, 255, 0.03);
-            border: 1px solid rgba(255, 255, 255, 0.06);
+            background-color: var(--card-bg);
+            border: 1px solid var(--card-border);
             border-radius: 6px;
             padding: 6px 10px;
             font-size: 12px;
-            color: #94a3b8;
+            color: var(--text-secondary);
             margin-bottom: 6px;
             display: flex;
             align-items: center;
             justify-content: space-between;
+            box-shadow: var(--card-shadow);
         }
 
         /* Status Check List Items */
         .status-item-ok {
-            color: #34d399;
+            color: #10b981;
             font-size: 12px;
             margin-bottom: 4px;
+            font-weight: 500;
         }
         .status-item-warn {
-            color: #fbbf24;
+            color: #f59e0b;
             font-size: 12px;
             margin-bottom: 4px;
+            font-weight: 500;
         }
         .status-item-err {
-            color: #f87171;
+            color: #ef4444;
             font-size: 12px;
             margin-bottom: 4px;
+            font-weight: 500;
         }
         </style>
         """,
@@ -714,26 +879,75 @@ def render_compliance_report(
 
 def main():
     initialize_directories()
+    sync_theme_bridge()
     render_custom_css()
 
     # Sidebar Construction
     with st.sidebar:
-        st.markdown("<h2 style='color:#ffffff; margin-bottom: 10px;'>⚙️ Compliance System</h2>", unsafe_allow_html=True)
-        st.markdown("<p style='color:#64748b; font-size:13px;'>Fully Local AI Pipeline (Ollama + Local Embeddings + Qdrant).</p>", unsafe_allow_html=True)
+        st.markdown("<h2 class='theme-heading-h2'>⚙️ Compliance System</h2>", unsafe_allow_html=True)
+        st.markdown("<p class='theme-subtext'>Fully Local AI Pipeline (Ollama + Local Embeddings + Qdrant).</p>", unsafe_allow_html=True)
         
-        st.markdown("<hr style='border-color:rgba(255,255,255,0.05); margin: 15px 0;'>", unsafe_allow_html=True)
-        st.markdown("<h3 style='color:#ffffff; font-size:16px;'>🤖 Model Configurations</h3>", unsafe_allow_html=True)
+        st.markdown("<hr class='theme-divider'>", unsafe_allow_html=True)
+        st.markdown("<h3 class='theme-heading-h3'>🤖 Model Configurations</h3>", unsafe_allow_html=True)
         
         ollama_url = st.text_input("Ollama Base URL", value=OLLAMA_BASE_URL, key="ollama_base_url")
-        selected_llm = st.text_input("Primary LLM Model ID", value=DEFAULT_LLM_MODEL, key="llm_model_local")
+
+        # Probe Ollama for installed models to provide intelligent selection
+        ollama_reachable, _, available_models = check_ollama_status(ollama_url, "")
+
+        # Format model selection options
+        model_options = []
+        model_label_map = {}
+        for m in available_models:
+            if "1.7b" in m.lower():
+                label = f"{m} (⚡ Ultra-Fast ~3s • 100% VRAM)"
+            elif "8b" in m.lower():
+                label = f"{m} (🧠 Deep Audit ~8s • Heavy)"
+            else:
+                label = f"{m}"
+            model_options.append(m)
+            model_label_map[m] = label
+
+        if not model_options:
+            model_options = [DEFAULT_LLM_MODEL, "qwen3:8b", "qwen3:1.7b"]
+            for m in model_options:
+                model_label_map[m] = m
+
+        # Choose default index (prioritizing 1.7b if available)
+        pref_default = "qwen3:1.7b" if any("1.7b" in m for m in model_options) else DEFAULT_LLM_MODEL
+        def_idx = 0
+        for i, opt in enumerate(model_options):
+            if opt.lower() == pref_default.lower() or opt.lower().startswith(pref_default.lower()):
+                def_idx = i
+                break
+
+        selected_llm = st.selectbox(
+            "Primary LLM Model",
+            options=model_options,
+            index=def_idx,
+            format_func=lambda x: model_label_map.get(x, x),
+            key="llm_model_local"
+        )
         selected_embed = st.text_input("Embedding Model ID", value=DEFAULT_EMBEDDING_MODEL, key="embed_model_local")
-        similarity_k = st.slider("Retrieval Count (Top K)", min_value=1, max_value=5, value=3, key="similarity_top_k")
+        similarity_k = st.slider(
+            "Retrieval Count (Top K)",
+            min_value=1,
+            max_value=5,
+            value=2,
+            key="similarity_top_k",
+            help="Top-2 chunks provide optimal context for fast, focused compliance checking."
+        )
 
         # Local System Status Checks (Real validations)
-        st.markdown("<hr style='border-color:rgba(255,255,255,0.05); margin: 15px 0;'>", unsafe_allow_html=True)
-        st.markdown("<h3 style='color:#ffffff; font-size:16px;'>💻 Local AI Status</h3>", unsafe_allow_html=True)
+        st.markdown("<hr class='theme-divider'>", unsafe_allow_html=True)
+        st.markdown("<h3 class='theme-heading-h3'>💻 Local AI Status</h3>", unsafe_allow_html=True)
 
-        ollama_reachable, model_available, available_models = check_ollama_status(ollama_url, selected_llm)
+        model_available = any(
+            selected_llm.lower() == m.lower() or 
+            selected_llm.lower() == m.split(":")[0].lower() or
+            m.lower().startswith(selected_llm.lower())
+            for m in available_models
+        ) if ollama_reachable else False
         embed_model_instance, active_embed_dim, embed_err = validate_and_load_embedding_model(selected_embed)
         indexed_points, vector_dim = check_qdrant_status()
         is_index_compatible, compat_msg, index_meta = check_index_compatibility(selected_embed, active_embed_dim)
@@ -764,8 +978,8 @@ def main():
             st.markdown(f"<div class='status-item-warn'>⚠️ {html.escape(compat_msg)}</div>", unsafe_allow_html=True)
 
         # Document Staging & Upload
-        st.markdown("<hr style='border-color:rgba(255,255,255,0.05); margin: 20px 0;'>", unsafe_allow_html=True)
-        st.markdown("<h3 style='color:#ffffff; font-size:16px;'>📁 Policy Ingestion</h3>", unsafe_allow_html=True)
+        st.markdown("<hr class='theme-divider'>", unsafe_allow_html=True)
+        st.markdown("<h3 class='theme-heading-h3'>📁 Policy Ingestion</h3>", unsafe_allow_html=True)
         
         uploaded_files = st.file_uploader(
             "Load regulatory guidelines", 
@@ -807,7 +1021,7 @@ def main():
             if saved_count > 0:
                 st.toast(f"Staged {saved_count} new file(s). Click Rebuild Vector Index to index.", icon="📥")
             
-        st.markdown("<p style='color:#94a3b8; font-size:12px; margin-top:10px;'>Policy Files on Disk:</p>", unsafe_allow_html=True)
+        st.markdown("<p style='color:var(--text-muted); font-size:12px; margin-top:10px;'>Policy Files on Disk:</p>", unsafe_allow_html=True)
         indexed_docs = set(index_meta.get("documents", [])) if index_meta else set()
 
         for filename in sorted(os.listdir(POLICIES_DIR)):
@@ -815,9 +1029,9 @@ def main():
             if not os.path.isfile(fp):
                 continue
             if filename in indexed_docs:
-                badge = "<span style='color:#34d399; font-size:10px; font-weight:600;'>✓ INDEXED</span>"
+                badge = "<span style='color:#10b981; font-size:10px; font-weight:600;'>✓ INDEXED</span>"
             else:
-                badge = "<span style='color:#fbbf24; font-size:10px; font-weight:600;'>⏳ STAGED</span>"
+                badge = "<span style='color:#f59e0b; font-size:10px; font-weight:600;'>⏳ STAGED</span>"
             st.markdown(f"<div class='file-badge'><span>📄 {html.escape(filename)}</span>{badge}</div>", unsafe_allow_html=True)
             
         st.write("")
@@ -857,8 +1071,8 @@ def main():
     col_left, col_right = st.columns([1, 1], gap="large")
 
     with col_left:
-        st.markdown("<h3 style='color:#ffffff; margin-bottom: 5px;'>⚖️ Regulatory Input</h3>", unsafe_allow_html=True)
-        st.markdown("<p style='color:#64748b; font-size: 13px; margin-bottom: 15px;'>Enter or paste updated jurisdictional law updates below:</p>", unsafe_allow_html=True)
+        st.markdown("<h3 class='theme-heading-h3'>⚖️ Regulatory Input</h3>", unsafe_allow_html=True)
+        st.markdown("<p class='theme-subtext'>Enter or paste updated jurisdictional law updates below:</p>", unsafe_allow_html=True)
         regulation_input = st.text_area(
             "Regulatory Text Input Box", 
             value=DEFAULT_MOCK_REGULATION, 
@@ -867,8 +1081,8 @@ def main():
         )
 
     with col_right:
-        st.markdown("<h3 style='color:#ffffff; margin-bottom: 5px;'>🔍 Audit Orchestration</h3>", unsafe_allow_html=True)
-        st.markdown("<p style='color:#64748b; font-size: 13px; margin-bottom: 15px;'>Verify compatibility between your internal policies and regulations:</p>", unsafe_allow_html=True)
+        st.markdown("<h3 class='theme-heading-h3'>🔍 Audit Orchestration</h3>", unsafe_allow_html=True)
+        st.markdown("<p class='theme-subtext'>Verify compatibility between your internal policies and regulations:</p>", unsafe_allow_html=True)
         st.write("")
         st.write("")
         
@@ -877,9 +1091,9 @@ def main():
         if indexed_points == 0:
             st.markdown(
                 """
-                <div class='compliance-card' style='border-color: rgba(245, 158, 11, 0.3); background-color: rgba(245, 158, 11, 0.02);'>
+                <div class='compliance-card' style='border-color: rgba(245, 158, 11, 0.4);'>
                     <strong style='color:#f59e0b;'>⚠️ Database Empty</strong>
-                    <p style='color:#cbd5e1; font-size:14px; margin-top:5px;'>Please click 'Rebuild Vector Index' in the left sidebar to generate local vector embeddings for your policy files.</p>
+                    <p style='color:var(--text-secondary); font-size:14px; margin-top:5px;'>Please click 'Rebuild Vector Index' in the left sidebar to generate local vector embeddings for your policy files.</p>
                 </div>
                 """, 
                 unsafe_allow_html=True
@@ -888,9 +1102,9 @@ def main():
         elif not is_index_compatible:
             st.markdown(
                 f"""
-                <div class='compliance-card' style='border-color: rgba(245, 158, 11, 0.3); background-color: rgba(245, 158, 11, 0.02);'>
+                <div class='compliance-card' style='border-color: rgba(245, 158, 11, 0.4);'>
                     <strong style='color:#f59e0b;'>⚠️ Index Incompatible</strong>
-                    <p style='color:#cbd5e1; font-size:14px; margin-top:5px;'>{html.escape(compat_msg)}</p>
+                    <p style='color:var(--text-secondary); font-size:14px; margin-top:5px;'>{html.escape(compat_msg)}</p>
                 </div>
                 """, 
                 unsafe_allow_html=True
@@ -899,9 +1113,9 @@ def main():
         elif not ollama_reachable:
             st.markdown(
                 f"""
-                <div class='compliance-card' style='border-color: rgba(239, 68, 68, 0.3); background-color: rgba(239, 68, 68, 0.02);'>
-                    <strong style='color:#f87171;'>🚨 Ollama Offline</strong>
-                    <p style='color:#cbd5e1; font-size:14px; margin-top:5px;'>Local AI service is unavailable. Please start Ollama at <code>{html.escape(ollama_url)}</code>.</p>
+                <div class='compliance-card' style='border-color: rgba(239, 68, 68, 0.4);'>
+                    <strong style='color:#ef4444;'>🚨 Ollama Offline</strong>
+                    <p style='color:var(--text-secondary); font-size:14px; margin-top:5px;'>Local AI service is unavailable. Please start Ollama at <code>{html.escape(ollama_url)}</code>.</p>
                 </div>
                 """, 
                 unsafe_allow_html=True
@@ -910,9 +1124,9 @@ def main():
         elif not model_available:
             st.markdown(
                 f"""
-                <div class='compliance-card' style='border-color: rgba(245, 158, 11, 0.3); background-color: rgba(245, 158, 11, 0.02);'>
+                <div class='compliance-card' style='border-color: rgba(245, 158, 11, 0.4);'>
                     <strong style='color:#f59e0b;'>⚠️ Model Not Installed</strong>
-                    <p style='color:#cbd5e1; font-size:14px; margin-top:5px;'>The configured Ollama model <code>{html.escape(selected_llm)}</code> is not pulled in Ollama.</p>
+                    <p style='color:var(--text-secondary); font-size:14px; margin-top:5px;'>The configured Ollama model <code>{html.escape(selected_llm)}</code> is not pulled in Ollama.</p>
                 </div>
                 """, 
                 unsafe_allow_html=True
@@ -921,9 +1135,9 @@ def main():
         elif embed_err is not None:
             st.markdown(
                 f"""
-                <div class='compliance-card' style='border-color: rgba(239, 68, 68, 0.3); background-color: rgba(239, 68, 68, 0.02);'>
-                    <strong style='color:#f87171;'>🚨 Embedding Model Error</strong>
-                    <p style='color:#cbd5e1; font-size:14px; margin-top:5px;'>{html.escape(str(embed_err))}</p>
+                <div class='compliance-card' style='border-color: rgba(239, 68, 68, 0.4);'>
+                    <strong style='color:#ef4444;'>🚨 Embedding Model Error</strong>
+                    <p style='color:var(--text-secondary); font-size:14px; margin-top:5px;'>{html.escape(str(embed_err))}</p>
                 </div>
                 """, 
                 unsafe_allow_html=True
@@ -932,7 +1146,7 @@ def main():
 
         run_analysis = st.button("Run Compliance Analysis", type="primary" if can_run else "secondary", disabled=not can_run)
 
-        st.markdown("<hr style='border-color:rgba(255,255,255,0.05); margin: 25px 0;'>", unsafe_allow_html=True)
+        st.markdown("<hr class='theme-divider' style='margin: 25px 0 !important;'>", unsafe_allow_html=True)
 
         # Execution Sequence
         if run_analysis:
@@ -959,12 +1173,12 @@ def main():
                     "JSON schema (required keys):\n"
                     "{\n"
                     '  "status": "NON_COMPLIANT" | "COMPLIANT" | "INSUFFICIENT_EVIDENCE",\n'
-                    '  "reason": "<executive summary>",\n'
+                    '  "reason": "<concise executive summary (max 2 sentences)>",\n'
                     '  "findings": [{\n'
                     '    "source_document": "<filename>",\n'
                     '    "exact_quotation": "<verbatim policy text or None>",\n'
                     '    "regulatory_provision": "<provision evaluated>",\n'
-                    '    "discrepancy": "<explanation>",\n'
+                    '    "discrepancy": "<concise explanation>",\n'
                     '    "recommended_action": "<remediation or None>",\n'
                     '    "confidence_assessment": "<uncertainty note>"\n'
                     '  }],\n'

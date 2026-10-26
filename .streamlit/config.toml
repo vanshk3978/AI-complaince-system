@@ -2,7 +2,12 @@
 headless = false
 enableCORS = true
 enableXsrfProtection = true
+fileWatcherType = "none"
+runOnSave = false
 folderWatchBlacklist = ["**/venv/**", "**/site-packages/**", "**/qdrant_db/**", "**/__pycache__/**"]
 
 [browser]
 gatherUsageStats = false
+
+[client]
+toolbarMode = "minimal"
