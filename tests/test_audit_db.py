@@ -1,0 +1,149 @@
+"""Unit tests for audit_db.py module."""
+
+import os
+import tempfile
+import unittest
+import json
+import audit_db
+
+
+class TestAuditDB(unittest.TestCase):
+
+    def setUp(self):
+        self.temp_dir = tempfile.TemporaryDirectory()
+        self.db_path = os.path.join(self.temp_dir.name, "test_audit_history.db")
+        audit_db.init_audit_db(self.db_path)
+
+    def tearDown(self):
+        self.temp_dir.cleanup()
+
+    def test_init_and_save_record(self):
+        record_id = audit_db.save_audit_record(
+            regulation_text="Test regulation text",
+            status="NON_COMPLIANT",
+            reason="Violation of rule",
+            findings=[
+                {
+                    "source_document": "POL-001.txt",
+                    "exact_quotation": "Retain for 5 years",
+                    "regulatory_provision": "Sec 1",
+                    "discrepancy": "Mismatch",
+                    "recommended_action": "Update",
+                }
+            ],
+            recommended_action="Fix policy",
+            regulation_title="Test Title",
+            model_used="qwen3:1.7b",
+            embedding_model="BAAI/bge-small-en-v1.5",
+            vector_dim=384,
+            chunks_retrieved=2,
+            execution_time_seconds=1.234,
+            db_path=self.db_path,
+        )
+        self.assertGreater(record_id, 0)
+
+        record = audit_db.get_audit_by_id(record_id, db_path=self.db_path)
+        self.assertIsNotNone(record)
+        self.assertEqual(record["status"], "NON_COMPLIANT")
+        self.assertEqual(record["regulation_title"], "Test Title")
+        self.assertEqual(len(record["findings"]), 1)
+        self.assertEqual(record["findings"][0]["source_document"], "POL-001.txt")
+        self.assertIn("POL-001.txt", record["policy_sources"])
+
+    def test_filter_and_search(self):
+        audit_db.save_audit_record(
+            regulation_text="Privacy Act 2026",
+            status="NON_COMPLIANT",
+            reason="Retention issue",
+            regulation_title="Privacy Title",
+            db_path=self.db_path,
+        )
+        audit_db.save_audit_record(
+            regulation_text="Security Act 2025",
+            status="COMPLIANT",
+            reason="Satisfies MFA",
+            regulation_title="Security Title",
+            db_path=self.db_path,
+        )
+
+        all_records = audit_db.get_audit_records(status_filter="ALL", db_path=self.db_path)
+        self.assertEqual(len(all_records), 2)
+
+        non_comp = audit_db.get_audit_records(status_filter="NON_COMPLIANT", db_path=self.db_path)
+        self.assertEqual(len(non_comp), 1)
+        self.assertEqual(non_comp[0]["status"], "NON_COMPLIANT")
+
+        search_res = audit_db.get_audit_records(search_query="Privacy", db_path=self.db_path)
+        self.assertEqual(len(search_res), 1)
+        self.assertEqual(search_res[0]["regulation_title"], "Privacy Title")
+
+    def test_health_score_calculation(self):
+        # Initial empty
+        stats_empty = audit_db.calculate_health_score(db_path=self.db_path)
+        self.assertEqual(stats_empty["total_audits"], 0)
+        self.assertEqual(stats_empty["health_score_pct"], 100.0)
+
+        # 3 compliant, 1 non-compliant => 75%
+        for _ in range(3):
+            audit_db.save_audit_record(
+                regulation_text="Compliant Reg",
+                status="COMPLIANT",
+                reason="Good",
+                db_path=self.db_path,
+            )
+        audit_db.save_audit_record(
+            regulation_text="Bad Reg",
+            status="NON_COMPLIANT",
+            reason="Violation",
+            findings=[{"source_document": "POL-001.txt"}],
+            db_path=self.db_path,
+        )
+
+        stats = audit_db.calculate_health_score(db_path=self.db_path)
+        self.assertEqual(stats["total_audits"], 4)
+        self.assertEqual(stats["compliant_count"], 3)
+        self.assertEqual(stats["non_compliant_count"], 1)
+        self.assertEqual(stats["health_score_pct"], 75.0)
+        self.assertEqual(len(stats["high_risk_policies"]), 1)
+        self.assertEqual(stats["high_risk_policies"][0]["policy"], "POL-001.txt")
+
+    def test_export_csv_and_json(self):
+        audit_db.save_audit_record(
+            regulation_text="Export test regulation",
+            status="COMPLIANT",
+            reason="Testing exports",
+            regulation_title="Export Test",
+            db_path=self.db_path,
+        )
+        csv_data = audit_db.export_audits_csv(db_path=self.db_path)
+        self.assertIn("Audit ID,Timestamp,Regulation Title", csv_data)
+        self.assertIn("Export Test", csv_data)
+
+        json_data = audit_db.export_audits_json(db_path=self.db_path)
+        parsed = json.loads(json_data)
+        self.assertEqual(len(parsed), 1)
+        self.assertEqual(parsed[0]["regulation_title"], "Export Test")
+
+    def test_delete_and_clear(self):
+        rec_id = audit_db.save_audit_record(
+            regulation_text="To be deleted",
+            status="COMPLIANT",
+            reason="Will delete",
+            db_path=self.db_path,
+        )
+        self.assertTrue(audit_db.delete_audit_record(rec_id, db_path=self.db_path))
+        self.assertIsNone(audit_db.get_audit_by_id(rec_id, db_path=self.db_path))
+
+        audit_db.save_audit_record(
+            regulation_text="Another",
+            status="COMPLIANT",
+            reason="Another",
+            db_path=self.db_path,
+        )
+        deleted_count = audit_db.clear_all_audits(db_path=self.db_path)
+        self.assertEqual(deleted_count, 1)
+        self.assertEqual(len(audit_db.get_audit_records(db_path=self.db_path)), 0)
+
+
+if __name__ == "__main__":
+    unittest.main()
