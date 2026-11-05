@@ -423,18 +423,14 @@ def get_ollama_llm(model_name: str, base_url: str) -> Ollama:
 def get_compliance_query_engine(
     embed_model_name: str,
     collection_name: str,
-    similarity_top_k: int,
     llm_model_name: str,
     base_url: str,
+    similarity_top_k: int | None = None,
 ):
     """Build and cache a LlamaIndex query engine for compliance analysis.
     
-    Keyed by (embed_model_name, collection_name, similarity_top_k, llm_model_name, base_url)
-    so it is rebuilt only when these parameters change — not on every analysis click.
-    
-    Uses ResponseMode.SIMPLE_SUMMARIZE which makes exactly ONE LLM call per query.
-    The default COMPACT mode (CompactAndRefine) can make two LLM calls when retrieved
-    context chunks are large, effectively doubling inference time.
+    When similarity_top_k is None or <= 0, dynamically retrieves ALL indexed policy points
+    so the LLM evaluates the entire internal policy corpus without truncation.
     """
     embed_model, _, err = validate_and_load_embedding_model(embed_model_name)
     if err or embed_model is None:
@@ -449,8 +445,12 @@ def get_compliance_query_engine(
     vector_store = QdrantVectorStore(client=client, collection_name=collection_name)
     index = VectorStoreIndex.from_vector_store(vector_store=vector_store)
 
+    points_count, _ = check_qdrant_status()
+    # When searching all, retrieve every point stored in the collection
+    effective_k = similarity_top_k if (similarity_top_k and similarity_top_k > 0) else max(points_count, 100)
+
     query_engine = index.as_query_engine(
-        similarity_top_k=similarity_top_k,
+        similarity_top_k=effective_k,
         response_mode=ResponseMode.SIMPLE_SUMMARIZE,
     )
     return query_engine
@@ -1131,7 +1131,7 @@ def render_health_score_tab():
             st.progress(pass_rate / 100.0, text=f"Cumulative Pass Rate: {pass_rate}%")
 
 
-def render_drift_monitor_tab(selected_embed: str, selected_llm: str, ollama_url: str, similarity_k: int, active_embed_dim: int | None):
+def render_drift_monitor_tab(selected_embed: str, selected_llm: str, ollama_url: str, active_embed_dim: int | None):
     st.markdown("<h2 class='theme-heading-h2'>🚨 Continuous Policy Drift Monitor</h2>", unsafe_allow_html=True)
     st.markdown("<p class='theme-subtext'>Proactively evaluate how emerging statutes and regulatory revisions create policy drift against your internal rules.</p>", unsafe_allow_html=True)
 
@@ -1178,13 +1178,12 @@ def render_drift_monitor_tab(selected_embed: str, selected_llm: str, ollama_url:
             st.error("Please enter or select a regulatory mandate to evaluate.")
             return
 
-        with st.spinner("Analyzing semantic drift against internal policy vector database..."):
+        with st.spinner("Analyzing semantic drift across all indexed policy documents..."):
             try:
                 _t_start = time.perf_counter()
                 engine = get_compliance_query_engine(
                     embed_model_name=selected_embed,
                     collection_name=COLLECTION_NAME,
-                    similarity_top_k=similarity_k,
                     llm_model_name=selected_llm,
                     base_url=ollama_url,
                 )
@@ -1249,7 +1248,7 @@ def render_drift_monitor_tab(selected_embed: str, selected_llm: str, ollama_url:
                     model_used=selected_llm,
                     embedding_model=selected_embed,
                     vector_dim=active_embed_dim,
-                    chunks_retrieved=similarity_k,
+                    chunks_retrieved=len(nodes),
                     execution_time_seconds=_t_total
                 )
                 st.toast(f"Drift evaluation logged in Audit History (#{audit_id})", icon="💾")
@@ -1310,14 +1309,6 @@ def main():
             key="llm_model_local"
         )
         selected_embed = st.text_input("Embedding Model ID", value=DEFAULT_EMBEDDING_MODEL, key="embed_model_local")
-        similarity_k = st.slider(
-            "Retrieval Count (Top K)",
-            min_value=1,
-            max_value=5,
-            value=2,
-            key="similarity_top_k",
-            help="Top-2 chunks provide optimal context for fast, focused compliance checking."
-        )
 
         # Local System Status Checks (Real validations)
         st.markdown("<hr class='theme-divider'>", unsafe_allow_html=True)
@@ -1580,7 +1571,6 @@ def main():
                             query_engine = get_compliance_query_engine(
                                 embed_model_name=selected_embed,
                                 collection_name=COLLECTION_NAME,
-                                similarity_top_k=similarity_k,
                                 llm_model_name=selected_llm,
                                 base_url=ollama_url,
                             )
@@ -1629,7 +1619,7 @@ def main():
                                     model_used=selected_llm,
                                     embedding_model=selected_embed,
                                     vector_dim=active_embed_dim,
-                                    chunks_retrieved=similarity_k,
+                                    chunks_retrieved=len(retrieved_nodes),
                                     execution_time_seconds=_t_total
                                 )
                                 st.toast(f"Audit recorded in history (#{saved_audit_id})", icon="💾")
@@ -1639,7 +1629,7 @@ def main():
                             # Display Retrieved Evidence Chunks if available
                             if retrieved_nodes:
                                 with st.expander("📚 View Retrieved Policy Evidence Chunks", expanded=False):
-                                    st.caption("Note: Similarity scores reflect vector cosine proximity, not statutory legal certainty.")
+                                    st.caption("Note: Similarity scores reflect vector cosine proximity across all retrieved policy chunks.")
                                     for i, node in enumerate(retrieved_nodes):
                                         score = getattr(node, 'score', None)
                                         score_str = f" (Cosine Proximity: {score:.4f})" if score is not None else ""
@@ -1659,7 +1649,7 @@ def main():
                                     f"Model: {selected_llm} | "
                                     f"keep_alive: {OLLAMA_KEEP_ALIVE} | "
                                     f"max_tokens: {OLLAMA_MAX_TOKENS} | "
-                                    f"top_k: {similarity_k} | "
+                                    f"scope: All Indexed Policy Chunks ({len(retrieved_nodes)} examined) | "
                                     f"response_mode: simple_summarize"
                                 )
                         except Exception as parse_err:
@@ -1677,7 +1667,6 @@ def main():
             selected_embed=selected_embed,
             selected_llm=selected_llm,
             ollama_url=ollama_url,
-            similarity_k=similarity_k,
             active_embed_dim=active_embed_dim
         )
 
