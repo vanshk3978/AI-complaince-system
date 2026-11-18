@@ -9,6 +9,7 @@ import streamlit as st
 import qdrant_client
 from dotenv import load_dotenv
 import audit_db
+import pypdf
 
 # LlamaIndex Core & Local AI imports
 from llama_index.core import (
@@ -96,6 +97,43 @@ def format_file_size(size_bytes: int) -> str:
         return f"{round(size_bytes / (1024 * 1024), 1)} MB"
     else:
         return f"{round(size_bytes / 1024, 1)} KB"
+
+def extract_text_from_file(uploaded_file) -> str:
+    """Extract plain text from an uploaded PDF, TXT, or MD file (or filesystem path)."""
+    if isinstance(uploaded_file, str):
+        fname = uploaded_file.lower()
+        try:
+            if fname.endswith(".pdf"):
+                reader = pypdf.PdfReader(uploaded_file)
+                extracted_pages = [p.extract_text().strip() for p in reader.pages if p.extract_text()]
+                return "\n\n".join(extracted_pages) if extracted_pages else "[No readable text found in PDF]"
+            else:
+                with open(uploaded_file, "r", encoding="utf-8", errors="ignore") as f:
+                    return f.read()
+        except Exception as err:
+            return f"[Error reading {uploaded_file}: {err}]"
+
+    fname = getattr(uploaded_file, "name", "").lower()
+    try:
+        uploaded_file.seek(0)
+        if fname.endswith(".pdf"):
+            reader = pypdf.PdfReader(uploaded_file)
+            extracted_pages = []
+            for page in reader.pages:
+                text = page.extract_text()
+                if text and text.strip():
+                    extracted_pages.append(text.strip())
+            return "\n\n".join(extracted_pages) if extracted_pages else "[No readable text found in PDF. Note: Image-scanned PDFs require OCR.]"
+        else:
+            raw_bytes = uploaded_file.read()
+            for enc in ("utf-8", "latin-1", "cp1252"):
+                try:
+                    return raw_bytes.decode(enc)
+                except UnicodeDecodeError:
+                    continue
+            return raw_bytes.decode("utf-8", errors="ignore")
+    except Exception as err:
+        return f"[Error extracting text from {getattr(uploaded_file, 'name', 'file')}: {err}]"
 
 def load_index_metadata() -> dict | None:
     """Read persistent index metadata file from local Qdrant directory."""
@@ -979,8 +1017,11 @@ def render_batch_audit_view(
     st.markdown("<p class='theme-subtext'>Evaluate multi-clause statutory suites in a single batch against your complete indexed internal policies.</p>", unsafe_allow_html=True)
 
     suite_choice = st.selectbox(
-        "Select Regulatory Suite",
-        options=list(BATCH_REGULATION_SUITES.keys()) + ["Custom Multi-Clause Input (separated by '---')"],
+        "Select Regulatory Suite Source",
+        options=list(BATCH_REGULATION_SUITES.keys()) + [
+            "📄 Upload Multiple Regulatory Documents (PDF / TXT / MD)",
+            "✍️ Custom Multi-Clause Text Input (separated by '---')"
+        ],
         key="batch_suite_choice"
     )
 
@@ -990,6 +1031,30 @@ def render_batch_audit_view(
         st.caption(f"Loaded **{len(clauses)}** statutory clauses in this suite:")
         st.text_area("Suite Preview", value=preview_text, height=140, disabled=True, key="batch_preview_box")
         eval_clauses = clauses
+    elif suite_choice == "📄 Upload Multiple Regulatory Documents (PDF / TXT / MD)":
+        batch_files = st.file_uploader(
+            "Upload 2 or more Regulatory PDF/Text Documents",
+            type=["pdf", "txt", "md"],
+            accept_multiple_files=True,
+            key="batch_files_uploader",
+            help="Upload multiple distinct regulations (e.g. 2 different PDFs) to evaluate each against the policy database"
+        )
+        if not batch_files:
+            st.info("👆 Please upload 2 or more regulatory documents (.pdf, .txt, .md) to audit.")
+            eval_clauses = []
+        else:
+            eval_clauses = []
+            for bf in batch_files:
+                txt = extract_text_from_file(bf)
+                eval_clauses.append({
+                    "clause_title": bf.name,
+                    "text": txt
+                })
+            st.success(f"✓ Ready to audit {len(eval_clauses)} uploaded documents: {', '.join([f'`{bf.name}`' for bf in batch_files])}")
+            with st.expander("👁️ View Extracted Document Texts", expanded=False):
+                for c in eval_clauses:
+                    st.markdown(f"**{c['clause_title']}**")
+                    st.text_area(c['clause_title'], value=c['text'][:1000], height=80, disabled=True, key=f"prev_b_{c['clause_title']}")
     else:
         custom_batch_raw = st.text_area(
             "Enter Clauses Separated by '---':",
@@ -1726,13 +1791,80 @@ def main():
 
             with col_left:
                 st.markdown("<h3 class='theme-heading-h3'>⚖️ Regulatory Input</h3>", unsafe_allow_html=True)
-                st.markdown("<p class='theme-subtext'>Enter or paste updated jurisdictional law updates below:</p>", unsafe_allow_html=True)
-                regulation_input = st.text_area(
-                    "Regulatory Text Input Box", 
-                    value=DEFAULT_MOCK_REGULATION, 
-                    height=380,
-                    label_visibility="collapsed"
+                st.markdown("<p class='theme-subtext'>Evaluate laws against your policy vector database via text or file:</p>", unsafe_allow_html=True)
+
+                reg_input_method = st.radio(
+                    "Regulatory Input Method",
+                    options=["✍️ Direct Text Entry", "📄 Upload Document (PDF / TXT / MD)"],
+                    horizontal=True,
+                    key="reg_input_method_radio"
                 )
+
+                if reg_input_method == "📄 Upload Document (PDF / TXT / MD)":
+                    uploaded_reg_files = st.file_uploader(
+                        "Upload Regulation PDF or Text Document",
+                        type=["pdf", "txt", "md"],
+                        accept_multiple_files=True,
+                        key="reg_file_uploader",
+                        help="Upload 1, 2 or more PDF/TXT files to evaluate against your policy database"
+                    )
+
+                    if not uploaded_reg_files:
+                        st.info("👆 Please upload one or more regulatory PDF or TXT files above to extract statutory text.")
+                        regulation_input = ""
+                    else:
+                        file_names = [f.name for f in uploaded_reg_files]
+                        if len(uploaded_reg_files) == 1:
+                            target_file = uploaded_reg_files[0]
+                            extracted_content = extract_text_from_file(target_file)
+                            st.caption(f"✓ Extracted text from `{target_file.name}` ({format_file_size(target_file.size)})")
+                            regulation_input = st.text_area(
+                                "Extracted Regulatory Content (Editable)",
+                                value=extracted_content,
+                                height=260,
+                                key="reg_uploaded_text_single"
+                            )
+                        else:
+                            # 2 or more files uploaded!
+                            st.success(f"✓ Uploaded {len(uploaded_reg_files)} regulatory documents.")
+                            doc_select_mode = st.radio(
+                                "Select Document to Audit:",
+                                options=["Merge & Audit All Uploaded Documents"] + [f"Audit: {name}" for name in file_names],
+                                horizontal=False,
+                                key="multi_doc_select_radio"
+                            )
+
+                            if doc_select_mode == "Merge & Audit All Uploaded Documents":
+                                combined_texts = []
+                                for uf in uploaded_reg_files:
+                                    txt = extract_text_from_file(uf)
+                                    combined_texts.append(f"=== REGULATION DOCUMENT: {uf.name} ===\n{txt}")
+                                merged_text = "\n\n".join(combined_texts)
+                                st.caption(f"Combined {len(uploaded_reg_files)} documents into a unified regulatory audit.")
+                                regulation_input = st.text_area(
+                                    "Combined Regulatory Content (Editable)",
+                                    value=merged_text,
+                                    height=230,
+                                    key="reg_uploaded_text_combined"
+                                )
+                            else:
+                                target_name = doc_select_mode.replace("Audit: ", "")
+                                target_file = next(f for f in uploaded_reg_files if f.name == target_name)
+                                extracted_content = extract_text_from_file(target_file)
+                                st.caption(f"Auditing `{target_name}` ({format_file_size(target_file.size)})")
+                                regulation_input = st.text_area(
+                                    f"Extracted Content: {target_name}",
+                                    value=extracted_content,
+                                    height=230,
+                                    key=f"reg_uploaded_text_{target_name}"
+                                )
+                else:
+                    regulation_input = st.text_area(
+                        "Regulatory Text Input Box", 
+                        value=DEFAULT_MOCK_REGULATION, 
+                        height=360,
+                        label_visibility="collapsed"
+                    )
 
             with col_right:
                 st.markdown("<h3 class='theme-heading-h3'>🔍 Audit Orchestration</h3>", unsafe_allow_html=True)

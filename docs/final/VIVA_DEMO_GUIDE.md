@@ -77,7 +77,9 @@ Follow these 6 steps during the viva presentation:
 
 ### Step 2: Live Real-Time Compliance Audit (Tab 1)
 1. Stay on **Tab 1: 🔍 Real-Time Compliance Audit**.
-2. Keep the default mock regulation: *Digital Privacy Act of 2026 (Section 4.1: 30-day permanent deletion)*.
+2. Explain the **Dual Input Modes**:
+   - **✍️ Direct Text Entry**: For manual typing or pasting statute clauses (keep the default mock regulation: *Digital Privacy Act of 2026 (Section 4.1: 30-day permanent deletion)*).
+   - **📄 Upload Document (PDF / TXT / MD)**: Mention that users can upload **1 or 2+ distinct regulatory PDFs** to audit separately or merge and audit against all indexed policies.
 3. Click **"Run Compliance Analysis"**.
 4. Show the result:
    - **Verdict**: `🚨 NON-COMPLIANT`
@@ -87,10 +89,13 @@ Follow these 6 steps during the viva presentation:
 
 ### Step 3: Batch Regulatory Clause Audit (Tab 1 Mode Toggle)
 1. Switch the radio toggle at the top of Tab 1 to **"📚 Batch Regulatory Clause Audit"**.
-2. Select the suite: `Digital Privacy & Consent Omnibus (2 Clauses)`.
-3. Click **"⚡ Run Full Batch Compliance Evaluation"**.
-4. Show the live progress bar evaluating each statutory clause in sequence.
-5. Review the **Batch Summary Banner**:
+2. In the "Select Regulatory Suite Source" dropdown, highlight that auditors can:
+   - Run pre-configured statutory suites (e.g., `Digital Privacy & Consent Omnibus`).
+   - Or upload **multiple regulatory PDFs/text files** (e.g. 2 different regulatory acts) to audit every uploaded document in batch!
+3. Select the suite: `Digital Privacy & Consent Omnibus (2 Clauses)`.
+4. Click **"⚡ Run Full Batch Compliance Evaluation"**.
+5. Show the live progress bar evaluating each statutory clause in sequence.
+6. Review the **Batch Summary Banner**:
    - Shows total clauses, pass/fail count, batch compliance percentage, and latency.
    - Click **"📥 Download Batch Audit Report (PDF)"** to download the consolidated PDF report.
 

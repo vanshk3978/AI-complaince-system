@@ -8,11 +8,12 @@ Built with **LlamaIndex Core**, **Ollama** (`qwen3:1.7b`), **HuggingFace Embeddi
 
 ## Key Features
 
+* **Multi-Format & Multi-PDF Regulatory Auditing**: Audit against policies via direct text entry or directly upload regulatory documents (`.pdf`, `.txt`, `.md`). Upload 2 or more distinct PDFs to audit separately or merge into one unified compliance pass.
 * **100% On-Device Offline Execution**: No third-party API keys required; zero cloud data exfiltration for confidential legal documents.
 * **Full-Corpus Search**: Evaluates **100% of all indexed policy chunks** across the collection without arbitrary Top-K truncation.
 * **Hallucination Verification**: Verifies LLM-cited clauses against retrieved source chunks to eliminate hallucinated policy text.
 * **Multi-Tab SaaS Dashboard**:
-  * 🔍 **Tab 1: Real-Time & Batch Audit Orchestration**: Single regulation analysis and multi-clause batch suites.
+  * 🔍 **Tab 1: Real-Time & Batch Audit Orchestration**: Single regulation analysis, multi-PDF comparison, and multi-clause batch suites.
   * 📜 **Tab 2: Audit History Tracker**: Filterable audit log with single-entry deletion, purge maintenance, and 1-click **PDF / CSV / JSON** exports.
   * 📊 **Tab 3: Compliance Health Score & Analytics**: Real-time compliance health percentage, high-risk policy matrix, and trajectory stream.
   * 🚨 **Tab 4: Continuous Policy Drift Monitor**: Evaluates emerging statutory revisions (*Digital Privacy Act 2026*, *EU AI Act 2026*, *NIST CSF 2.0*).

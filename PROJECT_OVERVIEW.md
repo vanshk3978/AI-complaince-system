@@ -42,9 +42,11 @@ Streamlit Multi-Tab Dashboard & PDF/CSV/JSON Exporters
 - **Sidebar Document Manager**: Interactive document inspector allowing users to preview policy text directly in the UI, inspect indexing status, or delete files with immediate index rebuild.
 
 ### 2. Live Real-Time & Batch Regulatory Audit (Tab 1)
-- **Full-Corpus Search**: Removed arbitrary Top-K retrieval throttles — evaluates **100% of all indexed policy chunks** across all company documents.
+- **Direct PDF/Text Regulation Ingestion**: Check compliance via manual text entry or directly upload regulatory documents (`.pdf`, `.txt`, `.md`).
+- **Multi-PDF Comparison & Auditing**: Upload 2 or more distinct regulatory PDFs at once; audit individual documents selectively or merge all into a single unified regulatory audit.
+- **Full-Corpus Search**: Evaluates **100% of all indexed policy chunks** across all company documents dynamically.
 - **Hallucination Verification**: Verifies every quotation cited by the LLM against retrieved source chunks to eliminate hallucinated clauses.
-- **Batch Regulatory Clause Audit**: Evaluate multi-clause statutory suites in a single batch (with live progress bar, batch compliance percentage, and 1-click batch PDF export).
+- **Batch Regulatory Clause Audit**: Evaluate multi-clause statutory suites or multiple uploaded regulatory PDFs in a single batch (with live progress bar, batch compliance percentage, and 1-click batch PDF export).
 
 ### 3. Audit History Tracker (Tab 2)
 - **SQLite Engine (`audit_db.py`)**: Persists every audit execution with timestamp, regulation snippet, verdict, verified findings, latency, model used, and policy sources.

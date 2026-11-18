@@ -26,6 +26,57 @@ class TestComplianceEngine(unittest.TestCase):
         self.assertEqual(ai_studio_code.format_file_size(1024 * 1024 * 5), "5.0 MB")
         self.assertEqual(ai_studio_code.format_file_size(1024 * 1024 * 1024 * 2), "2.0 GB")
 
+    def test_extract_text_from_file_txt_and_pdf(self):
+        """Test text extraction from disk files and uploaded file-like objects (TXT and PDF)."""
+        import io
+        from reportlab.pdfgen import canvas
+
+        # 1. Disk TXT file
+        temp_dir = tempfile.mkdtemp(prefix="test_extract_")
+        try:
+            txt_path = os.path.join(temp_dir, "sample_reg.txt")
+            with open(txt_path, "w", encoding="utf-8") as f:
+                f.write("Section 1: Data must be wiped in 30 days.\nSection 2: Regular audits required.")
+
+            extracted = ai_studio_code.extract_text_from_file(txt_path)
+            self.assertIn("Section 1: Data must be wiped in 30 days.", extracted)
+            self.assertIn("Section 2: Regular audits required.", extracted)
+
+            # 2. Disk PDF file via ReportLab
+            pdf_path = os.path.join(temp_dir, "sample_reg.pdf")
+            c = canvas.Canvas(pdf_path)
+            c.drawString(100, 750, "Regulatory Directive 2026/EU: AI Model Transparency Requirements")
+            c.save()
+
+            extracted_pdf = ai_studio_code.extract_text_from_file(pdf_path)
+            self.assertIn("Regulatory Directive 2026/EU", extracted_pdf)
+            self.assertIn("AI Model Transparency Requirements", extracted_pdf)
+
+            # 3. Stream/Uploaded File-like Object (TXT)
+            class MockUploadedFile(io.BytesIO):
+                def __init__(self, data: bytes, name: str):
+                    super().__init__(data)
+                    self.name = name
+                    self.size = len(data)
+
+            txt_stream = MockUploadedFile(b"Statute 99: Data breaches must be reported in 72 hours.", name="gdpr_art33.txt")
+            extracted_stream = ai_studio_code.extract_text_from_file(txt_stream)
+            self.assertIn("Statute 99: Data breaches must be reported in 72 hours.", extracted_stream)
+
+            # 4. Stream/Uploaded File-like Object (PDF)
+            pdf_buf = io.BytesIO()
+            c2 = canvas.Canvas(pdf_buf)
+            c2.drawString(100, 750, "HIPAA Security Rule: Encryption at Rest Mandate")
+            c2.save()
+            pdf_buf.seek(0)
+            pdf_stream = MockUploadedFile(pdf_buf.getvalue(), name="hipaa_rule.pdf")
+
+            extracted_pdf_stream = ai_studio_code.extract_text_from_file(pdf_stream)
+            self.assertIn("HIPAA Security Rule", extracted_pdf_stream)
+            self.assertIn("Encryption at Rest Mandate", extracted_pdf_stream)
+        finally:
+            shutil.rmtree(temp_dir, ignore_errors=True)
+
     def test_embedding_model_validation(self):
         """Test embedding validation with valid and invalid model names."""
         model, dim, err = ai_studio_code.validate_and_load_embedding_model("BAAI/bge-small-en-v1.5")
