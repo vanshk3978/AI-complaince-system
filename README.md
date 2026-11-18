@@ -1,102 +1,80 @@
 # 🛡️ AI Compliance & Policy Drift Monitor
 
-A B2B SaaS portfolio MVP that uses **Google Gemini** embeddings + LLM, **LlamaIndex**, and a local **Qdrant** vector database to automatically flag compliance gaps between internal company policies and newly enacted regulations.
+An enterprise-grade, **100% offline local AI platform** that detects compliance conflicts and policy drift between internal company documents and emerging statutory regulations.
+
+Built with **LlamaIndex Core**, **Ollama** (`qwen3:1.7b`), **HuggingFace Embeddings** (`bge-small-en-v1.5`), local **Qdrant Vector DB**, and **SQLite** (`audit_history.db`).
 
 ---
 
-## Architecture
+## Key Features
+
+* **100% On-Device Offline Execution**: No third-party API keys required; zero cloud data exfiltration for confidential legal documents.
+* **Full-Corpus Search**: Evaluates **100% of all indexed policy chunks** across the collection without arbitrary Top-K truncation.
+* **Hallucination Verification**: Verifies LLM-cited clauses against retrieved source chunks to eliminate hallucinated policy text.
+* **Multi-Tab SaaS Dashboard**:
+  * 🔍 **Tab 1: Real-Time & Batch Audit Orchestration**: Single regulation analysis and multi-clause batch suites.
+  * 📜 **Tab 2: Audit History Tracker**: Filterable audit log with single-entry deletion, purge maintenance, and 1-click **PDF / CSV / JSON** exports.
+  * 📊 **Tab 3: Compliance Health Score & Analytics**: Real-time compliance health percentage, high-risk policy matrix, and trajectory stream.
+  * 🚨 **Tab 4: Continuous Policy Drift Monitor**: Evaluates emerging statutory revisions (*Digital Privacy Act 2026*, *EU AI Act 2026*, *NIST CSF 2.0*).
+* **Policy Documents Manager**: Preview text of indexed documents and manage policies directly in the sidebar.
+* **Formal PDF Compliance Certificates**: Generate printable PDF audit certificates and multi-audit summary reports via ReportLab.
+
+---
+
+## Technical Architecture
 
 ```
-./policies/*.txt (or .pdf)
+./policies/*.txt (.pdf, .md)
         │
         ▼
-SimpleDirectoryReader  ──▶  SentenceSplitter (512 tokens, 64 overlap)
+SimpleDirectoryReader  ──▶  SentenceSplitter (512 tokens / 64 overlap)
         │
         ▼
-GoogleGenAIEmbedding (text-embedding-004)
+HuggingFaceEmbedding (BAAI/bge-small-en-v1.5, 384-dim, on-device)
         │
         ▼
-QdrantVectorStore  ──▶  Local ./qdrant_storage/
+Local Qdrant DB (./qdrant_db/ - collection: 'policies')
         │
         ▼ (at query time)
-Regulation Text  ──▶  Retriever (top-4 chunks)  ──▶  Gemini 1.5 Flash  ──▶  JSON Analysis
+Regulation Text  ──▶  Search ALL Chunks  ──▶  Ollama (qwen3:1.7b)  ──▶  JSON Verification
+        │
+        ▼
+SQLite Audit History (./audit_history.db)  ──▶  Multi-Tab Streamlit UI + PDF Reports
 ```
 
 ---
 
 ## Quick Start
 
-### 1. Clone / set up the project
+### 1. Requirements
+* Windows 10/11
+* Python 3.9+
+* [Ollama](https://ollama.com/) running locally with model pulled:
+  ```bash
+  ollama pull qwen3:1.7b
+  ```
 
+### 2. Launch the Application
+Double click:
 ```bash
-git clone <your-repo>
-cd ai-compliance-monitor
-python -m venv venv
-source venv/bin/activate        # Windows: venv\Scripts\activate
-pip install -r requirements.txt
+start_app.bat
+```
+Or run directly in terminal:
+```bash
+venv\Scripts\activate
+streamlit run ai_studio_code.py
 ```
 
-### 2. Configure your API key
-
+### 3. Run Automated Tests
 ```bash
-cp .env.example .env
-# Open .env and replace YOUR_GOOGLE_API_KEY_HERE with your real key
-# Get a free key at: https://aistudio.google.com/app/apikey
-```
-
-### 3. Add policy documents
-
-Place `.txt`, `.pdf`, or `.md` policy files in the `./policies/` folder.
-Three sample policies are already included to get you started.
-
-### 4. Run the app
-
-```bash
-streamlit run app.py
+.\venv\Scripts\python.exe -m unittest tests/test_audit_db.py
+.\venv\Scripts\python.exe -m unittest tests/test_compliance_engine.py
 ```
 
 ---
 
-## Usage
-
-1. **Build the Index** — Click "⚙️ Build Index" in the sidebar. This ingests your policy documents, generates embeddings via Gemini, and stores them in local Qdrant.
-
-2. **Run a Compliance Check** — Paste (or select a sample) regulation in the main panel and click "🔍 Run Compliance Check".
-
-3. **Read the Report** — The app displays:
-   - **Status badge**: `✅ COMPLIANT` or `🚨 NON_COMPLIANT`
-   - **Conflicting text**: The exact internal policy clause that conflicts
-   - **Analysis reasoning**: Why it's compliant or not, citing specific clauses
-   - **Recommended action**: Concrete steps for your legal team
-   - **Evidence chunks**: The raw retrieved policy excerpts used for the analysis
-
----
-
-## Project Structure
-
-```
-ai-compliance-monitor/
-├── app.py                          # Main Streamlit application
-├── requirements.txt                # Python dependencies
-├── .env.example                    # API key template (copy → .env)
-├── .env                            # Your secret API key (git-ignored)
-├── .gitignore
-├── policies/                       # Your internal policy documents
-│   ├── POL-001-data-retention.txt
-│   ├── POL-002-ai-systems.txt
-│   └── POL-003-vendor-security.txt
-└── qdrant_storage/                 # Auto-generated by Qdrant (git-ignored)
-```
-
----
-
-## Key Technical Decisions
-
-| Decision | Choice | Reason |
-|---|---|---|
-| LLM | `gemini-1.5-flash` | Fast + cheap; ideal for structured JSON output |
-| Embeddings | `text-embedding-004` (768-dim) | Google's best general-purpose text embeddings |
-| Vector DB | Qdrant (local, on-disk) | Zero-infra for a demo; production-ready API |
-| Chunking | `SentenceSplitter` 512/64 | Balances context richness vs. embedding precision |
-| LlamaIndex API | `Settings` + `VectorStoreIndex` | Modern v0.10+ modular pattern |
-| Prompt design | Zero-temperature + strict JSON | Deterministic, parseable compliance output |
+## Team & Project Information
+* **Course**: MDC-AI-301 2025 — CSE AI&ML (3rd Semester)
+* **Supervisor**: Sidharth
+* **Team**: Vansh (2025a6r057) & Suchitra (2025a6r052)
+* **Viva Guide**: See [`docs/final/VIVA_DEMO_GUIDE.md`](docs/final/VIVA_DEMO_GUIDE.md) for speaking notes and sample Q&A.

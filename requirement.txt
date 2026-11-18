@@ -9,3 +9,4 @@ python-dotenv>=1.0.0
 pypdf>=4.0.0
 torchvision
 pywebview>=5.0.0
+reportlab>=4.0.0

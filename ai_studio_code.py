@@ -918,6 +918,206 @@ All third-party vendors, suppliers, and external service providers with access t
 }
 
 
+BATCH_REGULATION_SUITES = {
+    "Digital Privacy & Consent Omnibus (2 Clauses)": [
+        {
+            "clause_title": "Section 4.1: Right to Be Forgotten",
+            "text": """Digital Privacy Act of 2026 - Section 4.1: Right to Be Forgotten
+All businesses operating within this jurisdiction must completely and permanently delete all personal data of a user within 30 days of receiving a deletion request. Soft-deleting or archiving user personal data beyond 30 days is strictly prohibited and subject to civil penalties."""
+        },
+        {
+            "clause_title": "Section 4.2: Marketing Opt-in Mandate",
+            "text": """Digital Privacy Act of 2026 - Section 4.2: Marketing Consent
+Active opt-in consent is required before using consumer contact details for marketing purposes. Pre-checked boxes or assuming consent until active opt-out are declared non-compliant."""
+        }
+    ],
+    "AI Governance & Transparency Directives (2 Clauses)": [
+        {
+            "clause_title": "Article 14: Model Governance & Bias Testing",
+            "text": """EU AI Act of 2026 - Article 14: Model Governance & Transparency
+Organizations deploying machine learning or generative AI models must conduct bias testing, retain decision logs for a minimum of 24 months, and provide human-in-the-loop escalation paths for automated customer decisions."""
+        },
+        {
+            "clause_title": "Article 15: Automated Decision Transparency",
+            "text": """EU AI Act of 2026 - Article 15: Explainability & Documentation
+System architectures using autonomous predictive models must document model parameters and feature attribution reports for end-user consumer impact assessments."""
+        }
+    ],
+    "Enterprise Cybersecurity & Supply Chain Mandates (2 Clauses)": [
+        {
+            "clause_title": "Control PR.AC-03: Supplier Multi-Factor Auth",
+            "text": """NIST Cybersecurity Framework 2.0 - Control PR.AC-03
+All third-party vendors, suppliers, and external service providers with access to corporate environments must implement hardware or app-based multi-factor authentication (MFA)."""
+        },
+        {
+            "clause_title": "Control CC6.1: Annual SOC 2 Attestation",
+            "text": """ISO/IEC 27001 / SOC 2 Control CC6.1: Third-Party Assurance
+Enterprise organizations must require annual independent SOC 2 Type II or ISO 27001 audit certifications for all tier-1 software-as-a-service providers."""
+        }
+    ]
+}
+
+
+def render_batch_audit_view(
+    selected_embed: str,
+    selected_llm: str,
+    ollama_url: str,
+    active_embed_dim: int | None,
+    indexed_points: int,
+    can_run: bool
+):
+    st.markdown("<h3 class='theme-heading-h3'>📚 Batch Regulatory Clause Audit</h3>", unsafe_allow_html=True)
+    st.markdown("<p class='theme-subtext'>Evaluate multi-clause statutory suites in a single batch against your complete indexed internal policies.</p>", unsafe_allow_html=True)
+
+    suite_choice = st.selectbox(
+        "Select Regulatory Suite",
+        options=list(BATCH_REGULATION_SUITES.keys()) + ["Custom Multi-Clause Input (separated by '---')"],
+        key="batch_suite_choice"
+    )
+
+    if suite_choice in BATCH_REGULATION_SUITES:
+        clauses = BATCH_REGULATION_SUITES[suite_choice]
+        preview_text = "\n\n---\n\n".join([f"### {c['clause_title']}\n{c['text']}" for c in clauses])
+        st.caption(f"Loaded **{len(clauses)}** statutory clauses in this suite:")
+        st.text_area("Suite Preview", value=preview_text, height=140, disabled=True, key="batch_preview_box")
+        eval_clauses = clauses
+    else:
+        custom_batch_raw = st.text_area(
+            "Enter Clauses Separated by '---':",
+            value="Section 1: Data Deletion\nDelete user data in 30 days.\n\n---\n\nSection 2: Security\nEnforce MFA for all vendors.",
+            height=160,
+            key="custom_batch_input"
+        )
+        raw_parts = [p.strip() for p in custom_batch_raw.split("---") if p.strip()]
+        eval_clauses = [{"clause_title": f"Clause #{i+1}", "text": p} for i, p in enumerate(raw_parts)]
+        st.caption(f"Detected **{len(eval_clauses)}** custom clause(s).")
+
+    if st.button("⚡ Run Full Batch Compliance Evaluation", type="primary" if can_run else "secondary", disabled=not can_run, key="btn_run_batch"):
+        if not eval_clauses:
+            st.error("No clauses provided for batch evaluation.")
+            return
+
+        batch_results = []
+        progress_bar = st.progress(0.0, text="Initializing batch compliance pipeline...")
+        _batch_start = time.perf_counter()
+
+        qa_prompt_tmpl_str = (
+            "Compare the REGULATION below against the INTERNAL POLICY CONTEXT and return a JSON compliance verdict. "
+            "Use only evidence present in the context. If evidence is insufficient, return INSUFFICIENT_EVIDENCE. "
+            "Output raw JSON only — no markdown fences, no prose, no thinking tags.\n\n"
+            "INTERNAL POLICY CONTEXT:\n"
+            "---------------------\n"
+            "{context_str}\n"
+            "---------------------\n\n"
+            "REGULATION:\n"
+            "{query_str}\n\n"
+            "JSON schema (required keys):\n"
+            "{\n"
+            '  "status": "NON_COMPLIANT" | "COMPLIANT" | "INSUFFICIENT_EVIDENCE",\n'
+            '  "reason": "<concise executive summary (max 2 sentences)>",\n'
+            '  "findings": [{\n'
+            '    "source_document": "<filename>",\n'
+            '    "exact_quotation": "<verbatim policy text or None>",\n'
+            '    "regulatory_provision": "<provision evaluated>",\n'
+            '    "discrepancy": "<concise explanation>",\n'
+            '    "recommended_action": "<remediation or None>",\n'
+            '    "confidence_assessment": "<uncertainty note>"\n'
+            '  }],\n'
+            '  "recommended_action": "<overall remediation>",\n'
+            '  "limitations": "Automated screening; requires legal counsel review."\n'
+            "}\n"
+        )
+        qa_prompt_tmpl = PromptTemplate(qa_prompt_tmpl_str)
+
+        try:
+            query_engine = get_compliance_query_engine(
+                embed_model_name=selected_embed,
+                collection_name=COLLECTION_NAME,
+                llm_model_name=selected_llm,
+                base_url=ollama_url,
+            )
+            query_engine.update_prompts({"response_synthesizer:text_qa_template": qa_prompt_tmpl})
+
+            for idx, c in enumerate(eval_clauses):
+                pct = (idx + 1) / len(eval_clauses)
+                progress_bar.progress(pct, text=f"Evaluating ({idx+1}/{len(eval_clauses)}): {c['clause_title']}...")
+                _t_c_start = time.perf_counter()
+
+                raw_resp = query_engine.query(c["text"])
+                nodes = getattr(raw_resp, 'source_nodes', [])
+                structured_res = clean_and_parse_json(raw_resp.response)
+                verified = verify_finding_evidence(structured_res.get("findings", []), nodes)
+                _t_c = time.perf_counter() - _t_c_start
+
+                status = structured_res.get("status", "INSUFFICIENT_EVIDENCE")
+
+                saved_id = audit_db.save_audit_record(
+                    regulation_text=c["text"],
+                    status=status,
+                    reason=structured_res.get("reason", ""),
+                    findings=verified,
+                    recommended_action=structured_res.get("recommended_action", ""),
+                    regulation_title=f"{suite_choice}: {c['clause_title']}",
+                    model_used=selected_llm,
+                    embedding_model=selected_embed,
+                    vector_dim=active_embed_dim,
+                    chunks_retrieved=len(nodes),
+                    execution_time_seconds=_t_c
+                )
+
+                batch_results.append({
+                    "id": saved_id,
+                    "title": c["clause_title"],
+                    "text": c["text"],
+                    "status": status,
+                    "reason": structured_res.get("reason", ""),
+                    "findings": verified,
+                    "recommended_action": structured_res.get("recommended_action", ""),
+                    "latency": round(_t_c, 2)
+                })
+
+            progress_bar.progress(1.0, text="✓ Batch evaluation completed!")
+            _total_batch_time = round(time.perf_counter() - _batch_start, 2)
+
+            compliant_c = sum(1 for r in batch_results if r["status"] == "COMPLIANT")
+            non_compliant_c = sum(1 for r in batch_results if r["status"] == "NON_COMPLIANT")
+            total_c = len(batch_results)
+            batch_score = round((compliant_c / total_c) * 100, 1) if total_c > 0 else 0.0
+
+            st.write("")
+            with st.container(border=True):
+                st.markdown(f"### 📋 Batch Audit Summary Report &bull; `{suite_choice}`")
+                st.markdown(f"**Total Clauses:** {total_c} &nbsp;|&nbsp; ✅ Compliant: **{compliant_c}** &nbsp;|&nbsp; 🚨 Violations: **{non_compliant_c}** &nbsp;|&nbsp; ⏱️ Latency: **{_total_batch_time}s**")
+                
+                score_color = "#10b981" if batch_score >= 80 else ("#f59e0b" if batch_score >= 50 else "#ef4444")
+                st.markdown(f"<h2 style='color:{score_color}; margin: 8px 0;'>Batch Compliance Score: {batch_score}%</h2>", unsafe_allow_html=True)
+
+                batch_records_for_pdf = audit_db.get_audit_records(limit=total_c)
+                batch_pdf = audit_db.export_audits_pdf(records=batch_records_for_pdf)
+                st.download_button(
+                    label="📥 Download Batch Audit Report (PDF)",
+                    data=batch_pdf,
+                    file_name=f"batch_audit_report_{datetime.now().strftime('%Y%m%d_%H%M%S')}.pdf",
+                    mime="application/pdf",
+                    key="dl_batch_pdf"
+                )
+
+            st.markdown("#### Clause-by-Clause Audit Findings")
+            for r in batch_results:
+                badge_color = "#10b981" if r["status"] == "COMPLIANT" else ("#ef4444" if r["status"] == "NON_COMPLIANT" else "#f59e0b")
+                with st.expander(f"{r['title']} — {r['status']} ({r['latency']}s)", expanded=(r["status"] == "NON_COMPLIANT")):
+                    st.markdown(f"**Status:** <span style='color:{badge_color}; font-weight:700;'>{r['status']}</span> (Audit #{r['id']})", unsafe_allow_html=True)
+                    st.markdown(f"**Executive Summary:** {html.escape(r['reason'])}")
+                    if r.get("recommended_action"):
+                        st.markdown(f"**Remediation:** `{html.escape(r['recommended_action'])}`")
+                    if r.get("findings"):
+                        for f in r["findings"]:
+                            st.caption(f"Flagged: {f.get('source_document')} - {f.get('discrepancy')}")
+
+        except Exception as err:
+            st.error(f"Batch execution error: {err}")
+
+
 def render_audit_history_tab():
     st.markdown("<h2 class='theme-heading-h2'>📜 Audit History Tracker</h2>", unsafe_allow_html=True)
     st.markdown("<p class='theme-subtext'>Chronological record of all statutory and internal compliance audits performed.</p>", unsafe_allow_html=True)
@@ -938,7 +1138,7 @@ def render_audit_history_tab():
     st.markdown("<hr class='theme-divider'>", unsafe_allow_html=True)
 
     # Filter & Export Bar
-    f_col1, f_col2, f_col3, f_col4 = st.columns([1.5, 2.5, 1.2, 1.2])
+    f_col1, f_col2, f_col3, f_col4, f_col5 = st.columns([1.6, 2.2, 1.0, 1.0, 1.0])
     with f_col1:
         status_choice = st.selectbox(
             "Filter Verdict",
@@ -948,13 +1148,20 @@ def render_audit_history_tab():
     with f_col2:
         search_query = st.text_input(
             "Search Audits",
-            placeholder="Search regulations, findings, or remediation...",
+            placeholder="Search regulations, findings...",
             key="hist_search_query"
         )
+
+    records = audit_db.get_audit_records(
+        status_filter=status_choice,
+        search_query=search_query,
+        limit=100
+    )
+
     with f_col3:
         csv_data = audit_db.export_audits_csv()
         st.download_button(
-            label="📥 Export CSV",
+            label="📥 CSV",
             data=csv_data,
             file_name=f"compliance_audit_history_{datetime.now().strftime('%Y%m%d_%H%M%S')}.csv",
             mime="text/csv",
@@ -963,18 +1170,21 @@ def render_audit_history_tab():
     with f_col4:
         json_data = audit_db.export_audits_json()
         st.download_button(
-            label="📥 Export JSON",
+            label="📥 JSON",
             data=json_data,
             file_name=f"compliance_audit_history_{datetime.now().strftime('%Y%m%d_%H%M%S')}.json",
             mime="application/json",
             use_container_width=True
         )
-
-    records = audit_db.get_audit_records(
-        status_filter=status_choice,
-        search_query=search_query,
-        limit=100
-    )
+    with f_col5:
+        pdf_data = audit_db.export_audits_pdf(records=records)
+        st.download_button(
+            label="📥 PDF",
+            data=pdf_data,
+            file_name=f"compliance_audit_report_{datetime.now().strftime('%Y%m%d_%H%M%S')}.pdf",
+            mime="application/pdf",
+            use_container_width=True
+        )
 
     if not records:
         st.info("No audit records found matching the current search/filter criteria.")
@@ -1027,11 +1237,26 @@ def render_audit_history_tab():
                 if sources:
                     st.markdown(f"**Policy Documents Referenced:** {', '.join([f'`{s}`' for s in sources])}")
 
-            # Delete button
-            if st.button("🗑️ Delete Entry", key=f"del_rec_{rec['id']}", help="Remove this audit record from history"):
-                audit_db.delete_audit_record(rec['id'])
-                st.toast(f"Deleted audit record #{rec['id']}", icon="🗑️")
-                st.rerun()
+            # Action buttons for single audit
+            btn_col_pdf, btn_col_del = st.columns([2.5, 1])
+            with btn_col_pdf:
+                try:
+                    single_pdf = audit_db.export_single_audit_pdf(rec['id'])
+                    st.download_button(
+                        label="📄 Download PDF Certificate",
+                        data=single_pdf,
+                        file_name=f"compliance_certificate_audit_{rec['id']}.pdf",
+                        mime="application/pdf",
+                        key=f"dl_pdf_single_{rec['id']}",
+                        use_container_width=True
+                    )
+                except Exception:
+                    pass
+            with btn_col_del:
+                if st.button("🗑️ Delete", key=f"del_rec_{rec['id']}", help="Remove this audit record from history", use_container_width=True):
+                    audit_db.delete_audit_record(rec['id'])
+                    st.toast(f"Deleted audit record #{rec['id']}", icon="🗑️")
+                    st.rerun()
 
     st.markdown("<hr class='theme-divider'>", unsafe_allow_html=True)
     with st.expander("⚠️ Database Maintenance (Purge History)", expanded=False):
@@ -1393,18 +1618,39 @@ def main():
             if saved_count > 0:
                 st.toast(f"Staged {saved_count} new file(s). Click Rebuild Vector Index to index.", icon="📥")
             
-        st.markdown("<p style='color:var(--text-muted); font-size:12px; margin-top:10px;'>Policy Files on Disk:</p>", unsafe_allow_html=True)
+        st.markdown("<p style='color:var(--text-muted); font-size:12px; margin-top:10px;'>Policy Documents Manager:</p>", unsafe_allow_html=True)
         indexed_docs = set(index_meta.get("documents", [])) if index_meta else set()
 
-        for filename in sorted(os.listdir(POLICIES_DIR)):
+        policy_files = [f for f in sorted(os.listdir(POLICIES_DIR)) if os.path.isfile(os.path.join(POLICIES_DIR, f))]
+        for filename in policy_files:
             fp = os.path.join(POLICIES_DIR, filename)
-            if not os.path.isfile(fp):
-                continue
-            if filename in indexed_docs:
-                badge = "<span style='color:#10b981; font-size:10px; font-weight:600;'>✓ INDEXED</span>"
-            else:
-                badge = "<span style='color:#f59e0b; font-size:10px; font-weight:600;'>⏳ STAGED</span>"
-            st.markdown(f"<div class='file-badge'><span>📄 {html.escape(filename)}</span>{badge}</div>", unsafe_allow_html=True)
+            f_size_kb = round(os.path.getsize(fp) / 1024, 1)
+            is_indexed = filename in indexed_docs
+            badge = "✓ INDEXED" if is_indexed else "⏳ STAGED"
+            badge_color = "#10b981" if is_indexed else "#f59e0b"
+
+            with st.expander(f"📄 {filename}", expanded=False):
+                st.caption(f"Status: <span style='color:{badge_color}; font-weight:700;'>{badge}</span> &bull; {f_size_kb} KB", unsafe_allow_html=True)
+                try:
+                    with open(fp, "r", encoding="utf-8", errors="ignore") as pf:
+                        content_preview = pf.read(1500)
+                    st.text_area("Preview", value=content_preview, height=100, disabled=True, key=f"prev_{filename}")
+                except Exception as read_err:
+                    st.caption(f"Could not preview: {read_err}")
+
+                col_d_chk, col_d_btn = st.columns([1.2, 1])
+                with col_d_chk:
+                    confirm_del = st.checkbox("Confirm", key=f"chk_del_{filename}")
+                with col_d_btn:
+                    if st.button("🗑️ Delete", key=f"btn_del_{filename}", disabled=not confirm_del, use_container_width=True):
+                        try:
+                            os.remove(fp)
+                            st.toast(f"Deleted {filename}. Click Rebuild to update index.", icon="🗑️")
+                            get_compliance_query_engine.clear()
+                            check_qdrant_status.clear()
+                            st.rerun()
+                        except Exception as del_err:
+                            st.error(f"Failed to delete: {del_err}")
             
         st.write("")
         if st.button("🔄 Rebuild Vector Index"):
@@ -1448,213 +1694,239 @@ def main():
     ])
 
     with tab_audit:
-        col_left, col_right = st.columns([1, 1], gap="large")
+        audit_mode = st.radio(
+            "Evaluation Mode",
+            options=["📝 Single Regulation Analysis", "📚 Batch Regulatory Clause Audit"],
+            horizontal=True,
+            key="audit_eval_mode_toggle"
+        )
+        st.write("")
 
-        with col_left:
-            st.markdown("<h3 class='theme-heading-h3'>⚖️ Regulatory Input</h3>", unsafe_allow_html=True)
-            st.markdown("<p class='theme-subtext'>Enter or paste updated jurisdictional law updates below:</p>", unsafe_allow_html=True)
-            regulation_input = st.text_area(
-                "Regulatory Text Input Box", 
-                value=DEFAULT_MOCK_REGULATION, 
-                height=380,
-                label_visibility="collapsed"
+        if audit_mode == "📚 Batch Regulatory Clause Audit":
+            batch_can_run = indexed_points > 0 and is_index_compatible and ollama_reachable and model_available and embed_err is None
+            if not batch_can_run:
+                if indexed_points == 0:
+                    st.warning("⚠️ Vector database is empty. Please rebuild index in the sidebar first.")
+                elif not ollama_reachable:
+                    st.error(f"🚨 Ollama is unreachable at {ollama_url}.")
+                elif not model_available:
+                    st.warning(f"⚠️ Model '{selected_llm}' is not available in Ollama.")
+            render_batch_audit_view(
+                selected_embed=selected_embed,
+                selected_llm=selected_llm,
+                ollama_url=ollama_url,
+                active_embed_dim=active_embed_dim,
+                indexed_points=indexed_points,
+                can_run=batch_can_run
             )
+        else:
+            col_left, col_right = st.columns([1, 1], gap="large")
 
-        with col_right:
-            st.markdown("<h3 class='theme-heading-h3'>🔍 Audit Orchestration</h3>", unsafe_allow_html=True)
-            st.markdown("<p class='theme-subtext'>Verify compatibility between your internal policies and regulations:</p>", unsafe_allow_html=True)
-            st.write("")
-            st.write("")
+            with col_left:
+                st.markdown("<h3 class='theme-heading-h3'>⚖️ Regulatory Input</h3>", unsafe_allow_html=True)
+                st.markdown("<p class='theme-subtext'>Enter or paste updated jurisdictional law updates below:</p>", unsafe_allow_html=True)
+                regulation_input = st.text_area(
+                    "Regulatory Text Input Box", 
+                    value=DEFAULT_MOCK_REGULATION, 
+                    height=380,
+                    label_visibility="collapsed"
+                )
+
+            with col_right:
+                st.markdown("<h3 class='theme-heading-h3'>🔍 Audit Orchestration</h3>", unsafe_allow_html=True)
+                st.markdown("<p class='theme-subtext'>Verify compatibility between your internal policies and regulations:</p>", unsafe_allow_html=True)
+                st.write("")
+                st.write("")
             
-            # Check system readiness
-            can_run = True
-            if indexed_points == 0:
-                st.markdown(
-                    """
-                    <div class='compliance-card' style='border-color: rgba(245, 158, 11, 0.4);'>
-                        <strong style='color:#f59e0b;'>⚠️ Database Empty</strong>
-                        <p style='color:var(--text-secondary); font-size:14px; margin-top:5px;'>Please click 'Rebuild Vector Index' in the left sidebar to generate local vector embeddings for your policy files.</p>
-                    </div>
-                    """, 
-                    unsafe_allow_html=True
-                )
-                can_run = False
-            elif not is_index_compatible:
-                st.markdown(
-                    f"""
-                    <div class='compliance-card' style='border-color: rgba(245, 158, 11, 0.4);'>
-                        <strong style='color:#f59e0b;'>⚠️ Index Incompatible</strong>
-                        <p style='color:var(--text-secondary); font-size:14px; margin-top:5px;'>{html.escape(compat_msg)}</p>
-                    </div>
-                    """, 
-                    unsafe_allow_html=True
-                )
-                can_run = False
-            elif not ollama_reachable:
-                st.markdown(
-                    f"""
-                    <div class='compliance-card' style='border-color: rgba(239, 68, 68, 0.4);'>
-                        <strong style='color:#ef4444;'>🚨 Ollama Offline</strong>
-                        <p style='color:var(--text-secondary); font-size:14px; margin-top:5px;'>Local AI service is unavailable. Please start Ollama at <code>{html.escape(ollama_url)}</code>.</p>
-                    </div>
-                    """, 
-                    unsafe_allow_html=True
-                )
-                can_run = False
-            elif not model_available:
-                st.markdown(
-                    f"""
-                    <div class='compliance-card' style='border-color: rgba(245, 158, 11, 0.4);'>
-                        <strong style='color:#f59e0b;'>⚠️ Model Not Installed</strong>
-                        <p style='color:var(--text-secondary); font-size:14px; margin-top:5px;'>The configured Ollama model <code>{html.escape(selected_llm)}</code> is not pulled in Ollama.</p>
-                    </div>
-                    """, 
-                    unsafe_allow_html=True
-                )
-                can_run = False
-            elif embed_err is not None:
-                st.markdown(
-                    f"""
-                    <div class='compliance-card' style='border-color: rgba(239, 68, 68, 0.4);'>
-                        <strong style='color:#ef4444;'>🚨 Embedding Model Error</strong>
-                        <p style='color:var(--text-secondary); font-size:14px; margin-top:5px;'>{html.escape(str(embed_err))}</p>
-                    </div>
-                    """, 
-                    unsafe_allow_html=True
-                )
-                can_run = False
-
-            run_analysis = st.button("Run Compliance Analysis", type="primary" if can_run else "secondary", disabled=not can_run)
-
-            st.markdown("<hr class='theme-divider' style='margin: 25px 0 !important;'>", unsafe_allow_html=True)
-
-            # Execution Sequence
-            if run_analysis:
-                if not regulation_input.strip():
-                    st.error("No regulatory constraints entered.")
-                else:
-                    raw_response = None
-                    retrieved_nodes = []
-                    _t_analysis_start = time.perf_counter()
-
-                    qa_prompt_tmpl_str = (
-                        "Compare the REGULATION below against the INTERNAL POLICY CONTEXT and return a JSON compliance verdict. "
-                        "Use only evidence present in the context. If evidence is insufficient, return INSUFFICIENT_EVIDENCE. "
-                        "Output raw JSON only — no markdown fences, no prose, no thinking tags.\n\n"
-                        "INTERNAL POLICY CONTEXT:\n"
-                        "---------------------\n"
-                        "{context_str}\n"
-                        "---------------------\n\n"
-                        "REGULATION:\n"
-                        "{query_str}\n\n"
-                        "JSON schema (required keys):\n"
-                        "{\n"
-                        '  "status": "NON_COMPLIANT" | "COMPLIANT" | "INSUFFICIENT_EVIDENCE",\n'
-                        '  "reason": "<concise executive summary (max 2 sentences)>",\n'
-                        '  "findings": [{\n'
-                        '    "source_document": "<filename>",\n'
-                        '    "exact_quotation": "<verbatim policy text or None>",\n'
-                        '    "regulatory_provision": "<provision evaluated>",\n'
-                        '    "discrepancy": "<concise explanation>",\n'
-                        '    "recommended_action": "<remediation or None>",\n'
-                        '    "confidence_assessment": "<uncertainty note>"\n'
-                        '  }],\n'
-                        '  "recommended_action": "<overall remediation>",\n'
-                        '  "limitations": "Automated screening; requires legal counsel review."\n'
-                        "}\n"
+                # Check system readiness
+                can_run = True
+                if indexed_points == 0:
+                    st.markdown(
+                        """
+                        <div class='compliance-card' style='border-color: rgba(245, 158, 11, 0.4);'>
+                            <strong style='color:#f59e0b;'>⚠️ Database Empty</strong>
+                            <p style='color:var(--text-secondary); font-size:14px; margin-top:5px;'>Please click 'Rebuild Vector Index' in the left sidebar to generate local vector embeddings for your policy files.</p>
+                        </div>
+                        """, 
+                        unsafe_allow_html=True
                     )
-                    qa_prompt_tmpl = PromptTemplate(qa_prompt_tmpl_str)
+                    can_run = False
+                elif not is_index_compatible:
+                    st.markdown(
+                        f"""
+                        <div class='compliance-card' style='border-color: rgba(245, 158, 11, 0.4);'>
+                            <strong style='color:#f59e0b;'>⚠️ Index Incompatible</strong>
+                            <p style='color:var(--text-secondary); font-size:14px; margin-top:5px;'>{html.escape(compat_msg)}</p>
+                        </div>
+                        """, 
+                        unsafe_allow_html=True
+                    )
+                    can_run = False
+                elif not ollama_reachable:
+                    st.markdown(
+                        f"""
+                        <div class='compliance-card' style='border-color: rgba(239, 68, 68, 0.4);'>
+                            <strong style='color:#ef4444;'>🚨 Ollama Offline</strong>
+                            <p style='color:var(--text-secondary); font-size:14px; margin-top:5px;'>Local AI service is unavailable. Please start Ollama at <code>{html.escape(ollama_url)}</code>.</p>
+                        </div>
+                        """, 
+                        unsafe_allow_html=True
+                    )
+                    can_run = False
+                elif not model_available:
+                    st.markdown(
+                        f"""
+                        <div class='compliance-card' style='border-color: rgba(245, 158, 11, 0.4);'>
+                            <strong style='color:#f59e0b;'>⚠️ Model Not Installed</strong>
+                            <p style='color:var(--text-secondary); font-size:14px; margin-top:5px;'>The configured Ollama model <code>{html.escape(selected_llm)}</code> is not pulled in Ollama.</p>
+                        </div>
+                        """, 
+                        unsafe_allow_html=True
+                    )
+                    can_run = False
+                elif embed_err is not None:
+                    st.markdown(
+                        f"""
+                        <div class='compliance-card' style='border-color: rgba(239, 68, 68, 0.4);'>
+                            <strong style='color:#ef4444;'>🚨 Embedding Model Error</strong>
+                            <p style='color:var(--text-secondary); font-size:14px; margin-top:5px;'>{html.escape(str(embed_err))}</p>
+                        </div>
+                        """, 
+                        unsafe_allow_html=True
+                    )
+                    can_run = False
 
-                    with st.spinner(f"Querying local model ({selected_llm}) via Ollama..."):
-                        try:
-                            _t_engine_start = time.perf_counter()
-                            query_engine = get_compliance_query_engine(
-                                embed_model_name=selected_embed,
-                                collection_name=COLLECTION_NAME,
-                                llm_model_name=selected_llm,
-                                base_url=ollama_url,
-                            )
-                            _t_engine = time.perf_counter() - _t_engine_start
+                run_analysis = st.button("Run Compliance Analysis", type="primary" if can_run else "secondary", disabled=not can_run)
 
-                            query_engine.update_prompts(
-                                {"response_synthesizer:text_qa_template": qa_prompt_tmpl}
-                            )
+                st.markdown("<hr class='theme-divider' style='margin: 25px 0 !important;'>", unsafe_allow_html=True)
 
-                            _t_query_start = time.perf_counter()
-                            raw_response = query_engine.query(regulation_input)
-                            _t_query = time.perf_counter() - _t_query_start
-                            retrieved_nodes = getattr(raw_response, 'source_nodes', [])
+                # Execution Sequence
+                if run_analysis:
+                    if not regulation_input.strip():
+                        st.error("No regulatory constraints entered.")
+                    else:
+                        raw_response = None
+                        retrieved_nodes = []
+                        _t_analysis_start = time.perf_counter()
 
-                        except Exception as err:
-                            st.error(f"Execution error on local AI model `{html.escape(selected_llm)}`: {html.escape(str(err))}")
+                        qa_prompt_tmpl_str = (
+                            "Compare the REGULATION below against the INTERNAL POLICY CONTEXT and return a JSON compliance verdict. "
+                            "Use only evidence present in the context. If evidence is insufficient, return INSUFFICIENT_EVIDENCE. "
+                            "Output raw JSON only — no markdown fences, no prose, no thinking tags.\n\n"
+                            "INTERNAL POLICY CONTEXT:\n"
+                            "---------------------\n"
+                            "{context_str}\n"
+                            "---------------------\n\n"
+                            "REGULATION:\n"
+                            "{query_str}\n\n"
+                            "JSON schema (required keys):\n"
+                            "{\n"
+                            '  "status": "NON_COMPLIANT" | "COMPLIANT" | "INSUFFICIENT_EVIDENCE",\n'
+                            '  "reason": "<concise executive summary (max 2 sentences)>",\n'
+                            '  "findings": [{\n'
+                            '    "source_document": "<filename>",\n'
+                            '    "exact_quotation": "<verbatim policy text or None>",\n'
+                            '    "regulatory_provision": "<provision evaluated>",\n'
+                            '    "discrepancy": "<concise explanation>",\n'
+                            '    "recommended_action": "<remediation or None>",\n'
+                            '    "confidence_assessment": "<uncertainty note>"\n'
+                            '  }],\n'
+                            '  "recommended_action": "<overall remediation>",\n'
+                            '  "limitations": "Automated screening; requires legal counsel review."\n'
+                            "}\n"
+                        )
+                        qa_prompt_tmpl = PromptTemplate(qa_prompt_tmpl_str)
 
-                    # Render Structured Report Block if response succeeded
-                    if raw_response:
-                        try:
-                            _t_parse_start = time.perf_counter()
-                            structured_res = clean_and_parse_json(raw_response.response)
-                            raw_findings = structured_res.get("findings", [])
-                            verified_findings = verify_finding_evidence(raw_findings, retrieved_nodes)
-                            _t_parse = time.perf_counter() - _t_parse_start
-
-                            _t_total = time.perf_counter() - _t_analysis_start
-
-                            # Render using safe Streamlit components without raw HTML tags
-                            render_compliance_report(
-                                structured_res=structured_res,
-                                verified_findings=verified_findings,
-                                selected_llm=selected_llm,
-                                selected_embed=selected_embed,
-                                active_embed_dim=active_embed_dim
-                            )
-
-                            # Persist audit record to SQLite database
+                        with st.spinner(f"Querying local model ({selected_llm}) via Ollama..."):
                             try:
-                                saved_audit_id = audit_db.save_audit_record(
-                                    regulation_text=regulation_input,
-                                    status=structured_res.get("status", "INSUFFICIENT_EVIDENCE"),
-                                    reason=structured_res.get("reason", ""),
-                                    findings=verified_findings,
-                                    recommended_action=structured_res.get("recommended_action", ""),
-                                    model_used=selected_llm,
-                                    embedding_model=selected_embed,
-                                    vector_dim=active_embed_dim,
-                                    chunks_retrieved=len(retrieved_nodes),
-                                    execution_time_seconds=_t_total
+                                _t_engine_start = time.perf_counter()
+                                query_engine = get_compliance_query_engine(
+                                    embed_model_name=selected_embed,
+                                    collection_name=COLLECTION_NAME,
+                                    llm_model_name=selected_llm,
+                                    base_url=ollama_url,
                                 )
-                                st.toast(f"Audit recorded in history (#{saved_audit_id})", icon="💾")
-                            except Exception as save_err:
-                                print(f"[WARN] Failed to auto-save audit record: {save_err}")
+                                _t_engine = time.perf_counter() - _t_engine_start
 
-                            # Display Retrieved Evidence Chunks if available
-                            if retrieved_nodes:
-                                with st.expander("📚 View Retrieved Policy Evidence Chunks", expanded=False):
-                                    st.caption("Note: Similarity scores reflect vector cosine proximity across all retrieved policy chunks.")
-                                    for i, node in enumerate(retrieved_nodes):
-                                        score = getattr(node, 'score', None)
-                                        score_str = f" (Cosine Proximity: {score:.4f})" if score is not None else ""
-                                        doc_name = getattr(node.node, 'metadata', {}).get('file_name', f'Chunk {i+1}')
-                                        st.markdown(f"**Document: {html.escape(doc_name)}**{score_str}:")
-                                        st.text(node.get_content())
+                                query_engine.update_prompts(
+                                    {"response_synthesizer:text_qa_template": qa_prompt_tmpl}
+                                )
 
-                            # Performance timing panel (collapsed by default)
-                            with st.expander("⏱️ Analysis Performance Breakdown", expanded=False):
-                                st.caption(
-                                    f"Engine setup: {_t_engine:.3f}s | "
-                                    f"Retrieval + inference: {_t_query:.3f}s | "
-                                    f"JSON parse: {_t_parse:.4f}s | "
-                                    f"Total: {_t_total:.3f}s"
+                                _t_query_start = time.perf_counter()
+                                raw_response = query_engine.query(regulation_input)
+                                _t_query = time.perf_counter() - _t_query_start
+                                retrieved_nodes = getattr(raw_response, 'source_nodes', [])
+
+                            except Exception as err:
+                                st.error(f"Execution error on local AI model `{html.escape(selected_llm)}`: {html.escape(str(err))}")
+
+                        # Render Structured Report Block if response succeeded
+                        if raw_response:
+                            try:
+                                _t_parse_start = time.perf_counter()
+                                structured_res = clean_and_parse_json(raw_response.response)
+                                raw_findings = structured_res.get("findings", [])
+                                verified_findings = verify_finding_evidence(raw_findings, retrieved_nodes)
+                                _t_parse = time.perf_counter() - _t_parse_start
+
+                                _t_total = time.perf_counter() - _t_analysis_start
+
+                                # Render using safe Streamlit components without raw HTML tags
+                                render_compliance_report(
+                                    structured_res=structured_res,
+                                    verified_findings=verified_findings,
+                                    selected_llm=selected_llm,
+                                    selected_embed=selected_embed,
+                                    active_embed_dim=active_embed_dim
                                 )
-                                st.caption(
-                                    f"Model: {selected_llm} | "
-                                    f"keep_alive: {OLLAMA_KEEP_ALIVE} | "
-                                    f"max_tokens: {OLLAMA_MAX_TOKENS} | "
-                                    f"scope: All Indexed Policy Chunks ({len(retrieved_nodes)} examined) | "
-                                    f"response_mode: simple_summarize"
-                                )
-                        except Exception as parse_err:
-                            st.warning(f"Formatting adjustment required ({parse_err}). Raw output:")
-                            st.text(raw_response.response)
+
+                                # Persist audit record to SQLite database
+                                try:
+                                    saved_audit_id = audit_db.save_audit_record(
+                                        regulation_text=regulation_input,
+                                        status=structured_res.get("status", "INSUFFICIENT_EVIDENCE"),
+                                        reason=structured_res.get("reason", ""),
+                                        findings=verified_findings,
+                                        recommended_action=structured_res.get("recommended_action", ""),
+                                        model_used=selected_llm,
+                                        embedding_model=selected_embed,
+                                        vector_dim=active_embed_dim,
+                                        chunks_retrieved=len(retrieved_nodes),
+                                        execution_time_seconds=_t_total
+                                    )
+                                    st.toast(f"Audit recorded in history (#{saved_audit_id})", icon="💾")
+                                except Exception as save_err:
+                                    print(f"[WARN] Failed to auto-save audit record: {save_err}")
+
+                                # Display Retrieved Evidence Chunks if available
+                                if retrieved_nodes:
+                                    with st.expander("📚 View Retrieved Policy Evidence Chunks", expanded=False):
+                                        st.caption("Note: Similarity scores reflect vector cosine proximity across all retrieved policy chunks.")
+                                        for i, node in enumerate(retrieved_nodes):
+                                            score = getattr(node, 'score', None)
+                                            score_str = f" (Cosine Proximity: {score:.4f})" if score is not None else ""
+                                            doc_name = getattr(node.node, 'metadata', {}).get('file_name', f'Chunk {i+1}')
+                                            st.markdown(f"**Document: {html.escape(doc_name)}**{score_str}:")
+                                            st.text(node.get_content())
+
+                                # Performance timing panel (collapsed by default)
+                                with st.expander("⏱️ Analysis Performance Breakdown", expanded=False):
+                                    st.caption(
+                                        f"Engine setup: {_t_engine:.3f}s | "
+                                        f"Retrieval + inference: {_t_query:.3f}s | "
+                                        f"JSON parse: {_t_parse:.4f}s | "
+                                        f"Total: {_t_total:.3f}s"
+                                    )
+                                    st.caption(
+                                        f"Model: {selected_llm} | "
+                                        f"keep_alive: {OLLAMA_KEEP_ALIVE} | "
+                                        f"max_tokens: {OLLAMA_MAX_TOKENS} | "
+                                        f"scope: All Indexed Policy Chunks ({len(retrieved_nodes)} examined) | "
+                                        f"response_mode: simple_summarize"
+                                    )
+                            except Exception as parse_err:
+                                st.warning(f"Formatting adjustment required ({parse_err}). Raw output:")
+                                st.text(raw_response.response)
 
     with tab_history:
         render_audit_history_tab()

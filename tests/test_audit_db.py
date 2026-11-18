@@ -124,6 +124,34 @@ class TestAuditDB(unittest.TestCase):
         self.assertEqual(len(parsed), 1)
         self.assertEqual(parsed[0]["regulation_title"], "Export Test")
 
+    def test_export_pdf(self):
+        audit_id = audit_db.save_audit_record(
+            regulation_text="PDF export regulation test",
+            status="NON_COMPLIANT",
+            reason="Testing PDF generation",
+            findings=[{
+                "source_document": "POL-001.txt",
+                "exact_quotation": "Quoted policy snippet",
+                "regulatory_provision": "Section 4.1",
+                "discrepancy": "Discrepancy found",
+                "recommended_action": "Fix discrepancy"
+            }],
+            recommended_action="Update policy immediately",
+            regulation_title="PDF Test Title",
+            db_path=self.db_path,
+        )
+        # Test single audit PDF
+        single_pdf = audit_db.export_single_audit_pdf(audit_id, db_path=self.db_path)
+        self.assertIsInstance(single_pdf, bytes)
+        self.assertGreater(len(single_pdf), 1000)
+        self.assertTrue(single_pdf.startswith(b"%PDF"))
+
+        # Test multi-audit PDF
+        multi_pdf = audit_db.export_audits_pdf(db_path=self.db_path)
+        self.assertIsInstance(multi_pdf, bytes)
+        self.assertGreater(len(multi_pdf), 1000)
+        self.assertTrue(multi_pdf.startswith(b"%PDF"))
+
     def test_delete_and_clear(self):
         rec_id = audit_db.save_audit_record(
             regulation_text="To be deleted",
