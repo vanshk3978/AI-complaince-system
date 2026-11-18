@@ -137,6 +137,8 @@ def main():
         "--server.headless=true",
         "--server.fileWatcherType=none",
         "--server.runOnSave=false",
+        "--server.maxUploadSize=2048",
+        "--server.maxMessageSize=2048",
         "--client.toolbarMode=minimal",
         "--browser.gatherUsageStats=false",
     ]

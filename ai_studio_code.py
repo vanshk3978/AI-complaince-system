@@ -88,6 +88,15 @@ def sanitize_filename(filename: str) -> str:
     safe_name = safe_name.lstrip('.')
     return safe_name or "uploaded_document.txt"
 
+def format_file_size(size_bytes: int) -> str:
+    """Format byte size into human-readable KB, MB, or GB."""
+    if size_bytes >= 1024 * 1024 * 1024:
+        return f"{round(size_bytes / (1024 * 1024 * 1024), 2)} GB"
+    elif size_bytes >= 1024 * 1024:
+        return f"{round(size_bytes / (1024 * 1024), 1)} MB"
+    else:
+        return f"{round(size_bytes / 1024, 1)} KB"
+
 def load_index_metadata() -> dict | None:
     """Read persistent index metadata file from local Qdrant directory."""
     if os.path.exists(INDEX_METADATA_FILE):
@@ -1577,6 +1586,7 @@ def main():
         # Document Staging & Upload
         st.markdown("<hr class='theme-divider'>", unsafe_allow_html=True)
         st.markdown("<h3 class='theme-heading-h3'>📁 Policy Ingestion</h3>", unsafe_allow_html=True)
+        st.caption("Upload policy documents (.pdf, .txt, .md up to 2 GB)")
         
         uploaded_files = st.file_uploader(
             "Load regulatory guidelines", 
@@ -1589,8 +1599,8 @@ def main():
             saved_count = 0
             for uploaded_file in uploaded_files:
                 clean_name = sanitize_filename(uploaded_file.name)
-                file_bytes = uploaded_file.getbuffer()
-                if len(file_bytes) == 0:
+                f_size = getattr(uploaded_file, "size", 0)
+                if f_size == 0:
                     st.warning(f"Skipped empty file: {clean_name}")
                     continue
 
@@ -1600,19 +1610,11 @@ def main():
                     st.error(f"Invalid path traversal attempt: {clean_name}")
                     continue
 
-                # Overwrite protection
-                if os.path.exists(target_path):
-                    with open(target_path, "rb") as existing_f:
-                        if existing_f.read() == file_bytes:
-                            continue
-                        else:
-                            ts = datetime.now().strftime("%Y%m%d_%H%M%S")
-                            base, ext = os.path.splitext(clean_name)
-                            clean_name = f"{base}_{ts}{ext}"
-                            target_path = os.path.join(POLICIES_DIR, clean_name)
-
+                # Stream large files in 8MB chunks to prevent memory bloat on 1-2 GB documents
+                uploaded_file.seek(0)
                 with open(target_path, "wb") as f:
-                    f.write(file_bytes)
+                    while chunk := uploaded_file.read(8 * 1024 * 1024):
+                        f.write(chunk)
                 saved_count += 1
                 
             if saved_count > 0:
@@ -1624,13 +1626,13 @@ def main():
         policy_files = [f for f in sorted(os.listdir(POLICIES_DIR)) if os.path.isfile(os.path.join(POLICIES_DIR, f))]
         for filename in policy_files:
             fp = os.path.join(POLICIES_DIR, filename)
-            f_size_kb = round(os.path.getsize(fp) / 1024, 1)
+            f_size_str = format_file_size(os.path.getsize(fp))
             is_indexed = filename in indexed_docs
             badge = "✓ INDEXED" if is_indexed else "⏳ STAGED"
             badge_color = "#10b981" if is_indexed else "#f59e0b"
 
-            with st.expander(f"📄 {filename}", expanded=False):
-                st.caption(f"Status: <span style='color:{badge_color}; font-weight:700;'>{badge}</span> &bull; {f_size_kb} KB", unsafe_allow_html=True)
+            with st.expander(f"📄 {filename} ({f_size_str})", expanded=False):
+                st.caption(f"Status: <span style='color:{badge_color}; font-weight:700;'>{badge}</span> &bull; {f_size_str}", unsafe_allow_html=True)
                 try:
                     with open(fp, "r", encoding="utf-8", errors="ignore") as pf:
                         content_preview = pf.read(1500)

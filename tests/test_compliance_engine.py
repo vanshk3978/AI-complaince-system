@@ -20,6 +20,12 @@ class TestComplianceEngine(unittest.TestCase):
         self.assertEqual(ai_studio_code.sanitize_filename("policy name with spaces & symbols!.pdf"), "policy_name_with_spaces___symbols_.pdf")
         self.assertEqual(ai_studio_code.sanitize_filename(".hidden_file.md"), "hidden_file.md")
 
+    def test_format_file_size(self):
+        """Test format_file_size across KB, MB, and GB boundaries."""
+        self.assertEqual(ai_studio_code.format_file_size(512), "0.5 KB")
+        self.assertEqual(ai_studio_code.format_file_size(1024 * 1024 * 5), "5.0 MB")
+        self.assertEqual(ai_studio_code.format_file_size(1024 * 1024 * 1024 * 2), "2.0 GB")
+
     def test_embedding_model_validation(self):
         """Test embedding validation with valid and invalid model names."""
         model, dim, err = ai_studio_code.validate_and_load_embedding_model("BAAI/bge-small-en-v1.5")

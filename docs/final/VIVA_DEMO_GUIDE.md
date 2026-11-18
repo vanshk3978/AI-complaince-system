@@ -197,3 +197,4 @@ Follow these 6 steps during the viva presentation:
 
 #### Q15: What are the main limitations and future improvements?
 > **Answer:** Current limitations include CPU inference speed on older hardware and lack of multi-user authentication. Future improvements include automated webhooks for regulatory RSS feeds and enterprise SSO integration.
+

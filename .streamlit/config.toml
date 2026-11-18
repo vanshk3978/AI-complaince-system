@@ -5,6 +5,8 @@ enableXsrfProtection = true
 fileWatcherType = "none"
 runOnSave = false
 folderWatchBlacklist = ["**/venv/**", "**/site-packages/**", "**/qdrant_db/**", "**/__pycache__/**"]
+maxUploadSize = 2048
+maxMessageSize = 2048
 
 [browser]
 gatherUsageStats = false
