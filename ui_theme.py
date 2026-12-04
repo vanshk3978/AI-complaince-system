@@ -13,6 +13,7 @@ Supports both Beginner Mode (spacious, clarity-first) and Advanced Mode (high-de
 
 import html
 from typing import Any, Dict, List
+from urllib.parse import quote
 
 import altair as alt
 import pandas as pd
@@ -59,6 +60,12 @@ _LUCIDE_PATHS = {
     "search": '<circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/>',
     "database": '<ellipse cx="12" cy="5" rx="9" ry="3"/><path d="M21 12c0 1.66-4 3-9 3s-9-1.34-9-3"/><path d="M3 5v14c0 1.66 4 3 9 3s9-1.34 9-3V5"/>',
     "cpu": '<rect x="4" y="4" width="16" height="16" rx="2"/><rect x="9" y="9" width="6" height="6"/><line x1="9" y1="1" x2="9" y2="4"/><line x1="15" y1="1" x2="15" y2="4"/><line x1="9" y1="20" x2="9" y2="23"/><line x1="15" y1="20" x2="15" y2="23"/><line x1="20" y1="9" x2="23" y2="9"/><line x1="20" y1="14" x2="23" y2="14"/><line x1="1" y1="9" x2="4" y2="9"/><line x1="1" y1="14" x2="4" y2="14"/>',
+    "layers": '<polygon points="12 2 2 7 12 12 22 7 12 2"/><polyline points="2 17 12 22 22 17"/><polyline points="2 12 12 17 22 12"/>',
+    "home": '<path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/>',
+    "award": '<circle cx="12" cy="8" r="6"/><path d="M15.477 12.89L17 22l-5-3-5 3 1.523-9.11"/>',
+    "trend": '<polyline points="23 6 13.5 15.5 8.5 10.5 1 18"/><polyline points="17 6 23 6 23 12"/>',
+    "calendar": '<rect x="3" y="4" width="18" height="18" rx="2" ry="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/>',
+    "refresh": '<polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/>',
 }
 
 
@@ -76,9 +83,109 @@ def lucide_svg(name: str, color: str = "#94A3B8", size: int = 15) -> str:
 def inject_midnight_theme(interface_mode: str = "beginner"):
     """Inject Midnight Intelligence design tokens, dual-mode spacing, and component styles."""
     is_beginner = str(interface_mode).strip().lower() != "advanced"
-    max_canvas_width = "1260px" if is_beginner else "1380px"
+    max_canvas_width = "1260px" if is_beginner else "1400px"
     kpi_padding = "16px 18px" if is_beginner else "14px 16px"
     kpi_height = "116px" if is_beginner else "108px"
+
+    if is_beginner:
+        mode_specific_css = """
+        [data-testid="stAppViewContainer"], .stApp {
+            background-color: var(--grc-bg) !important;
+        }
+        [data-testid="stSidebar"] {
+            background-color: var(--grc-sidebar) !important;
+            border-right: 1px solid var(--grc-border) !important;
+        }
+        [data-testid="stSidebar"] div[role="radiogroup"] > label {
+            background: transparent !important;
+            border: none !important;
+            border-left: 2px solid transparent !important;
+            border-radius: 6px !important;
+            padding: 6px 9px !important;
+            margin: 0 !important;
+            cursor: pointer !important;
+            transition: background-color 0.12s ease !important;
+        }
+        [data-testid="stSidebar"] div[role="radiogroup"] > label:hover {
+            background: rgba(27, 41, 64, 0.72) !important;
+        }
+        [data-testid="stSidebar"] div[role="radiogroup"] > label[data-checked="true"],
+        [data-testid="stSidebar"] div[role="radiogroup"] > label:has(input:checked) {
+            background: rgba(79, 131, 232, 0.13) !important;
+            border-left: 2px solid #4F83E8 !important;
+        }
+        """
+    else:
+        # Advanced Mode enterprise aura, indigo active nav pills, Lucide nav icons & luxury panels
+        def _svg_data_uri(path_d: str, stroke: str) -> str:
+            raw = (
+                "<svg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' "
+                f"fill='none' stroke='{stroke}' stroke-width='1.9' stroke-linecap='round' stroke-linejoin='round'>"
+                f"{path_d}</svg>"
+            )
+            return f"data:image/svg+xml,{quote(raw, safe='')}"
+
+        nav_icon_keys = ["home", "search", "docs", "analytics", "drift", "award", "settings"]
+        icon_rules = "\n".join(
+            f"""
+            [data-testid="stSidebar"] div[role="radiogroup"]:not(:has(> label:nth-child(2):last-child)):not([aria-orientation="horizontal"]) > label:nth-of-type({i + 1}) p::before {{
+                content: "";
+                display: inline-block;
+                width: 15px;
+                height: 15px;
+                margin-right: 9px;
+                flex-shrink: 0;
+                background-color: transparent !important;
+                background-image: url("{_svg_data_uri(_LUCIDE_PATHS[k], '#9BA6C2')}");
+                background-repeat: no-repeat;
+                background-position: center;
+                background-size: 15px 15px;
+                vertical-align: -2.5px;
+            }}
+            [data-testid="stSidebar"] div[role="radiogroup"]:not(:has(> label:nth-child(2):last-child)):not([aria-orientation="horizontal"]) > label:nth-of-type({i + 1}):has(input:checked) p::before,
+            [data-testid="stSidebar"] div[role="radiogroup"]:not(:has(> label:nth-child(2):last-child)):not([aria-orientation="horizontal"]) > label:nth-of-type({i + 1})[data-checked="true"] p::before {{
+                background-image: url("{_svg_data_uri(_LUCIDE_PATHS[k], '#FFFFFF')}");
+            }}
+            """
+            for i, k in enumerate(nav_icon_keys)
+        )
+        mode_specific_css = f"""
+        [data-testid="stAppViewContainer"], .stApp {{
+            background:
+                radial-gradient(ellipse 64% 28% at 82% 2%, rgba(99, 102, 241, 0.22), transparent 68%),
+                radial-gradient(ellipse 42% 22% at 15% 96%, rgba(79, 131, 232, 0.08), transparent 65%),
+                #0B1120 !important;
+        }}
+        [data-testid="stSidebar"] {{
+            background:
+                radial-gradient(circle at 22% 96%, rgba(92, 74, 212, 0.28), transparent 45%),
+                #111827 !important;
+            border-right: 1px solid rgba(51, 65, 85, 0.72) !important;
+        }}
+        [data-testid="stSidebar"] div[role="radiogroup"] > label {{
+            background: transparent !important;
+            border: 1px solid transparent !important;
+            border-radius: 8px !important;
+            padding: 7px 11px !important;
+            margin: 1px 0 !important;
+            cursor: pointer !important;
+            transition: background-color 0.14s ease, box-shadow 0.14s ease !important;
+        }}
+        [data-testid="stSidebar"] div[role="radiogroup"] > label:hover {{
+            background: rgba(30, 41, 59, 0.75) !important;
+        }}
+        [data-testid="stSidebar"] div[role="radiogroup"]:not(:has(> label:nth-child(2):last-child)):not([aria-orientation="horizontal"]) > label[data-checked="true"],
+        [data-testid="stSidebar"] div[role="radiogroup"]:not(:has(> label:nth-child(2):last-child)):not([aria-orientation="horizontal"]) > label:has(input:checked) {{
+            background: linear-gradient(90deg, #5B6DF6 0%, #4C51BF 100%) !important;
+            border: 1px solid rgba(129, 140, 248, 0.45) !important;
+            box-shadow: 0 4px 14px rgba(79, 70, 229, 0.34) !important;
+        }}
+        [data-testid="stSidebar"] div[role="radiogroup"]:not(:has(> label:nth-child(2):last-child)):not([aria-orientation="horizontal"]) > label:has(input:checked) p {{
+            color: #FFFFFF !important;
+            font-weight: 600 !important;
+        }}
+        {icon_rules}
+        """
 
     st.markdown(
         f"""
@@ -93,6 +200,7 @@ def inject_midnight_theme(interface_mode: str = "beginner"):
             --grc-border: #263449;
             --grc-primary: #4F83E8;
             --grc-purple: #8B7BEA;
+            --grc-indigo: #6366F1;
             --grc-cyan: #35BFCB;
             --grc-success: #10B981;
             --grc-warning: #F59E0B;
@@ -104,33 +212,29 @@ def inject_midnight_theme(interface_mode: str = "beginner"):
 
         html, body, [data-testid="stAppViewContainer"], .stApp {{
             font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif !important;
-            background-color: var(--grc-bg) !important;
             color: var(--grc-text) !important;
             -webkit-font-smoothing: antialiased;
         }}
 
+        {mode_specific_css}
+
         [data-testid="stHeader"] {{
-            background-color: rgba(11, 17, 32, 0.92) !important;
-            border-bottom: 1px solid var(--grc-border);
+            background-color: rgba(11, 17, 32, 0.78) !important;
+            border-bottom: 1px solid rgba(38, 52, 73, 0.7);
         }}
 
         .block-container {{
-            padding-top: 2.75rem !important;
-            padding-bottom: 2.25rem !important;
+            padding-top: 2.55rem !important;
+            padding-bottom: 2.15rem !important;
             padding-left: 1.75rem !important;
             padding-right: 1.75rem !important;
             max-width: {max_canvas_width} !important;
         }}
 
-        /* Enterprise Sidebar */
-        [data-testid="stSidebar"] {{
-            background-color: var(--grc-sidebar) !important;
-            border-right: 1px solid var(--grc-border) !important;
-        }}
         [data-testid="stSidebar"] .block-container {{
             padding-top: 0.85rem !important;
-            padding-left: 0.85rem !important;
-            padding-right: 0.85rem !important;
+            padding-left: 0.9rem !important;
+            padding-right: 0.9rem !important;
         }}
 
         .grc-brand-wrap {{
@@ -179,6 +283,78 @@ def inject_midnight_theme(interface_mode: str = "beginner"):
             border-radius: 4px;
             padding: 1px 5px;
         }}
+
+        /* Advanced Reference Sidebar Brand & Status */
+        .adv-brand-box {{
+            padding: 2px 2px 10px 2px;
+            margin-bottom: 6px;
+        }}
+        .adv-brand-top {{
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            margin-bottom: 8px;
+        }}
+        .adv-brand-shield {{
+            width: 34px;
+            height: 34px;
+            border-radius: 9px;
+            background: linear-gradient(135deg, #6366F1 0%, #8B5CF6 100%);
+            box-shadow: 0 4px 12px rgba(99, 102, 241, 0.35);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            flex-shrink: 0;
+        }}
+        .adv-brand-title {{
+            font-size: 13.5px;
+            font-weight: 700;
+            color: #F8FAFC;
+            line-height: 1.18;
+            margin: 0;
+        }}
+        .adv-brand-sub {{
+            font-size: 10px;
+            color: #94A3B8;
+            line-height: 1.25;
+            margin: 2px 0 0 0;
+        }}
+        .adv-status-pill {{
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            width: 100%;
+            justify-content: center;
+            font-size: 10.5px;
+            font-weight: 600;
+            color: #CBD5E1;
+            background: rgba(21, 31, 50, 0.9);
+            border: 1px solid rgba(51, 65, 85, 0.85);
+            border-radius: 999px;
+            padding: 3px 10px;
+        }}
+        .adv-conn-panel {{
+            margin-top: 10px;
+            padding: 10px 10px 8px 10px;
+            background: rgba(15, 23, 42, 0.72);
+            border: 1px solid rgba(51, 65, 85, 0.7);
+            border-radius: 9px;
+        }}
+        .adv-conn-row {{
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            font-size: 11.5px;
+            color: #CBD5E1;
+            padding: 4px 0;
+        }}
+        .adv-conn-left {{
+            display: inline-flex;
+            align-items: center;
+            gap: 7px;
+            min-width: 0;
+        }}
+
         .grc-nav-section {{
             font-size: 9.5px;
             font-weight: 600;
@@ -214,8 +390,9 @@ def inject_midnight_theme(interface_mode: str = "beginner"):
         [data-testid="stSidebar"] div[role="radiogroup"]:has(> label:nth-child(2):last-child) > label:has(input:checked),
         [data-testid="stSidebar"] div[role="radiogroup"][aria-orientation="horizontal"] > label:has(input:checked) {{
             background: var(--grc-elevated) !important;
-            border: 1px solid rgba(79, 131, 232, 0.55) !important;
-            border-left: 1px solid rgba(79, 131, 232, 0.55) !important;
+            border: 1px solid rgba(99, 102, 241, 0.55) !important;
+            border-left: 1px solid rgba(99, 102, 241, 0.55) !important;
+            box-shadow: none !important;
         }}
         [data-testid="stSidebar"] div[role="radiogroup"]:has(> label:nth-child(2):last-child) > label p,
         [data-testid="stSidebar"] div[role="radiogroup"][aria-orientation="horizontal"] > label p {{
@@ -224,27 +401,9 @@ def inject_midnight_theme(interface_mode: str = "beginner"):
             text-align: center !important;
         }}
 
-        /* Sidebar Navigation Radio (7 Workspaces) */
+        /* Sidebar Navigation Common Reset */
         [data-testid="stSidebar"] div[role="radiogroup"] {{
             gap: 2px !important;
-        }}
-        [data-testid="stSidebar"] div[role="radiogroup"] > label {{
-            background: transparent !important;
-            border: none !important;
-            border-left: 2px solid transparent !important;
-            border-radius: 6px !important;
-            padding: 6px 9px !important;
-            margin: 0 !important;
-            cursor: pointer !important;
-            transition: background-color 0.12s ease !important;
-        }}
-        [data-testid="stSidebar"] div[role="radiogroup"] > label:hover {{
-            background: rgba(27, 41, 64, 0.72) !important;
-        }}
-        [data-testid="stSidebar"] div[role="radiogroup"] > label[data-checked="true"],
-        [data-testid="stSidebar"] div[role="radiogroup"] > label:has(input:checked) {{
-            background: rgba(79, 131, 232, 0.13) !important;
-            border-left: 2px solid #4F83E8 !important;
         }}
         [data-testid="stSidebar"] div[role="radiogroup"] > label > div:first-child {{
             display: none !important;
@@ -258,17 +417,17 @@ def inject_midnight_theme(interface_mode: str = "beginner"):
             color: var(--grc-text) !important;
         }}
         [data-testid="stSidebar"] div[role="radiogroup"] > label:has(input:checked) p {{
-            color: #F1F5F9 !important;
+            color: #FFFFFF !important;
             font-weight: 600 !important;
         }}
 
         .grc-mode-hint {{
             font-size: 10.5px;
             color: var(--grc-muted);
-            background: rgba(21, 31, 50, 0.85);
+            background: rgba(21, 31, 50, 0.72);
             border: 1px solid var(--grc-border);
             border-radius: 6px;
-            padding: 5px 8px;
+            padding: 4px 8px;
             margin: 2px 0 8px 0;
             line-height: 1.35;
         }}
@@ -289,7 +448,56 @@ def inject_midnight_theme(interface_mode: str = "beginner"):
             padding: 2px 0;
         }}
 
-        /* Compact Workspace Headers */
+        /* Advanced Header Area */
+        .adv-ov-hdr {{
+            padding: 2px 0 10px 0;
+            margin-bottom: 12px;
+        }}
+        .adv-ov-kicker {{
+            font-size: 11px;
+            font-weight: 700;
+            letter-spacing: 0.11em;
+            text-transform: uppercase;
+            color: #9B8CF2;
+            margin-bottom: 3px;
+        }}
+        .adv-ov-title {{
+            font-size: 27px !important;
+            font-weight: 700 !important;
+            letter-spacing: -0.025em;
+            color: #F8FAFC;
+            margin: 0;
+            line-height: 1.18;
+        }}
+        .adv-ov-sub {{
+            font-size: 13px;
+            color: #94A3B8;
+            margin: 5px 0 0 0;
+        }}
+        .adv-ts-card {{
+            display: inline-flex;
+            align-items: center;
+            gap: 9px;
+            background: rgba(21, 31, 50, 0.78);
+            border: 1px solid rgba(51, 65, 85, 0.75);
+            border-radius: 9px;
+            padding: 7px 12px;
+            width: 100%;
+        }}
+        .adv-ts-lbl {{
+            font-size: 10px;
+            color: #94A3B8;
+            line-height: 1.15;
+        }}
+        .adv-ts-val {{
+            font-size: 11.5px;
+            font-weight: 600;
+            color: #E2E8F0;
+            line-height: 1.25;
+            white-space: nowrap;
+        }}
+
+        /* Compact Workspace Headers (Other Workspaces & Beginner) */
         .grc-page-hdr {{
             padding: 2px 0 12px 0;
             border-bottom: 1px solid var(--grc-border);
@@ -331,7 +539,7 @@ def inject_midnight_theme(interface_mode: str = "beginner"):
             vertical-align: middle;
         }}
 
-        /* Custom 4-Column Enterprise KPI Grid (Equal Height Guaranteed) */
+        /* Custom 4-Column Enterprise KPI Grid */
         .grc-kpi-grid {{
             display: grid;
             grid-template-columns: repeat(4, minmax(0, 1fr));
@@ -402,6 +610,111 @@ def inject_midnight_theme(interface_mode: str = "beginner"):
             border-radius: 50%;
             display: inline-block;
             flex-shrink: 0;
+        }}
+
+        /* Advanced Tinted Horizontal KPI Cards (Mockup Style) */
+        .adv-kpi-grid {{
+            display: grid;
+            grid-template-columns: repeat(4, minmax(0, 1fr));
+            gap: 14px;
+            margin-bottom: 16px;
+        }}
+        @media (max-width: 980px) {{
+            .adv-kpi-grid {{ grid-template-columns: repeat(2, minmax(0, 1fr)); }}
+        }}
+        .adv-kpi-card {{
+            border-radius: 12px;
+            padding: 15px 16px;
+            display: flex;
+            align-items: center;
+            gap: 14px;
+            min-height: 98px;
+            border: 1px solid rgba(148, 163, 184, 0.16);
+        }}
+        .adv-kpi-circle {{
+            width: 44px;
+            height: 44px;
+            border-radius: 50%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            flex-shrink: 0;
+        }}
+        .adv-kpi-body {{
+            min-width: 0;
+        }}
+        .adv-kpi-lbl {{
+            font-size: 10px;
+            font-weight: 700;
+            text-transform: uppercase;
+            letter-spacing: 0.07em;
+            color: #CBD5E1;
+            margin-bottom: 2px;
+        }}
+        .adv-kpi-val {{
+            font-size: 27px;
+            font-weight: 700;
+            font-variant-numeric: tabular-nums;
+            line-height: 1.08;
+            color: #F8FAFC;
+            margin-bottom: 3px;
+        }}
+        .adv-kpi-desc {{
+            font-size: 11px;
+            color: #94A3B8;
+            line-height: 1.25;
+        }}
+
+        /* Advanced Row-2 Card Internals */
+        .adv-health-layout {{
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 14px;
+            min-height: 186px;
+        }}
+        .adv-health-mid {{
+            flex: 1;
+            min-width: 0;
+        }}
+        .adv-health-side {{
+            border-left: 1px solid rgba(148, 163, 184, 0.15);
+            padding-left: 16px;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            text-align: center;
+            min-width: 92px;
+        }}
+        .adv-donut-layout {{
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 12px;
+            min-height: 186px;
+        }}
+        .adv-donut-legend {{
+            flex: 1;
+            min-width: 0;
+        }}
+        .adv-leg-row {{
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            font-size: 12px;
+            padding: 5px 0;
+        }}
+        .adv-leg-left {{
+            display: inline-flex;
+            align-items: center;
+            gap: 7px;
+            color: #CBD5E1;
+        }}
+        .adv-leg-pct {{
+            font-weight: 600;
+            color: #F1F5F9;
+            font-variant-numeric: tabular-nums;
         }}
 
         /* Beginner Mode Clean Lists & Status Cards */
@@ -954,6 +1267,240 @@ def render_beginner_status_cards(cards: List[Dict[str, Any]]):
     render_html(f'<div class="beg-status-grid">{"".join(items_html)}</div>')
 
 
+def render_advanced_kpi_strip(cards: List[Dict[str, Any]]):
+    """Render 4 subtle-tinted horizontal KPI cards matching the Advanced reference interface."""
+    items_html = []
+    for c in cards:
+        bg_grad = c.get("bg_tint", "linear-gradient(135deg, rgba(99, 102, 241, 0.14), rgba(21, 31, 50, 0.92))")
+        border_col = c.get("border_tint", "rgba(99, 102, 241, 0.25)")
+        circle_bg = c.get("circle_bg", "rgba(99, 102, 241, 0.16)")
+        accent = c["accent"]
+        items_html.append(
+            f'<div class="adv-kpi-card" style="background:{bg_grad}; border-color:{border_col};">'
+            f'<div class="adv-kpi-circle" style="background:{circle_bg}; border:1px solid {border_col};">'
+            f'{lucide_svg(c["icon"], color=accent, size=19)}'
+            f'</div>'
+            f'<div class="adv-kpi-body">'
+            f'<div class="adv-kpi-lbl">{html.escape(str(c["label"]))}</div>'
+            f'<div class="adv-kpi-val">{html.escape(str(c["value"]))}</div>'
+            f'<div class="adv-kpi-desc">{html.escape(str(c["desc"]))}</div>'
+            f'</div>'
+            f'</div>'
+        )
+    render_html(f'<div class="adv-kpi-grid">{"".join(items_html)}</div>')
+
+
+def render_advanced_health_panel(health_stats: Dict[str, Any], analytics: Dict[str, Any]):
+    """Render reference Compliance Health & Evidence Integrity panel with indigo gradient ring and findings summary."""
+    score = float(health_stats.get("health_score_pct", 0.0))
+    total_audits = analytics["total_audits"]
+    radius = 44
+    circ = 2 * 3.14159265 * radius
+    clamped = max(0.0, min(100.0, score if total_audits > 0 else 0.0))
+    dash_filled = (clamped / 100.0) * circ
+    dash_empty = circ - dash_filled
+
+    if total_audits == 0:
+        pill_html = '<span class="mi-pill mi-pill-info">Untested</span>'
+        note_txt = "No compliance evaluations recorded in ledger yet."
+    elif score >= 90:
+        pill_html = '<span class="mi-pill mi-pill-ok">Healthy</span>'
+        note_txt = "Internal policies demonstrate strong alignment across audits."
+    elif score >= 75:
+        pill_html = '<span class="mi-pill mi-pill-info">Moderate</span>'
+        note_txt = "Majority of controls aligned; monitor isolated policy warnings."
+    elif score >= 50:
+        pill_html = '<span class="mi-pill mi-pill-warn">High Drift</span>'
+        note_txt = "Material policy gaps require targeted remediation review."
+    else:
+        pill_html = '<span class="mi-pill mi-pill-fail">Critical</span>'
+        note_txt = "Overall compliance posture requires immediate attention."
+
+    ver_pct = analytics["verified_pct"]
+    part_pct = analytics["partial_pct"]
+    unver_pct = analytics["unverified_pct"]
+    score_int = f"{score:.0f}%" if total_audits > 0 else "--"
+
+    render_html(
+        f"""
+        <div>
+            <div class="grc-card-title" style="margin-bottom:10px;">
+                <span class="grc-card-title-left">
+                    {lucide_svg("shield", "#8B7BEA", 16)}
+                    <span>Compliance Health</span>
+                </span>
+                <span style="font-size:10px; font-weight:600; color:#64748B; letter-spacing:0.06em; text-transform:uppercase;">Evidence Integrity</span>
+            </div>
+            <div class="adv-health-layout">
+                <svg width="118" height="118" viewBox="0 0 112 112" style="flex-shrink:0;">
+                    <defs>
+                        <linearGradient id="advRingGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+                            <stop offset="0%" stop-color="#8B7BEA" />
+                            <stop offset="100%" stop-color="#4F83E8" />
+                        </linearGradient>
+                    </defs>
+                    <circle cx="56" cy="56" r="{radius}" fill="none" stroke="#1E293B" stroke-width="11" />
+                    <circle cx="56" cy="56" r="{radius}" fill="none" stroke="url(#advRingGrad)" stroke-width="11"
+                        stroke-linecap="round"
+                        stroke-dasharray="{dash_filled:.2f} {dash_empty:.2f}"
+                        transform="rotate(-90 56 56)" />
+                    <text x="56" y="51" text-anchor="middle" fill="#F8FAFC" font-size="20" font-weight="700" font-family="Inter, sans-serif">{score_int}</text>
+                    <text x="56" y="64" text-anchor="middle" fill="#94A3B8" font-size="7.5" font-weight="500" font-family="Inter, sans-serif">Compliance</text>
+                    <text x="56" y="73" text-anchor="middle" fill="#94A3B8" font-size="7.5" font-weight="500" font-family="Inter, sans-serif">Health</text>
+                </svg>
+                <div class="adv-health-mid">
+                    <div style="margin-bottom:6px;">{pill_html}</div>
+                    <div style="font-size:11.5px; color:#94A3B8; line-height:1.4; margin-bottom:10px;">
+                        {html.escape(note_txt)}
+                    </div>
+                    <div class="adv-leg-row" style="padding:3px 0; font-size:11.5px;">
+                        <span class="adv-leg-left"><span class="grc-dot" style="background:#10B981;"></span>Verified Evidence</span>
+                        <span class="adv-leg-pct" style="color:#10B981;">{ver_pct}%</span>
+                    </div>
+                    <div class="adv-leg-row" style="padding:3px 0; font-size:11.5px;">
+                        <span class="adv-leg-left"><span class="grc-dot" style="background:#F59E0B;"></span>Partial Evidence</span>
+                        <span class="adv-leg-pct">{part_pct}%</span>
+                    </div>
+                    <div class="adv-leg-row" style="padding:3px 0; font-size:11.5px;">
+                        <span class="adv-leg-left"><span class="grc-dot" style="background:#EF4444;"></span>Unverified Evidence</span>
+                        <span class="adv-leg-pct">{unver_pct}%</span>
+                    </div>
+                </div>
+                <div class="adv-health-side">
+                    <div style="margin-bottom:6px;">{lucide_svg("docs", "#94A3B8", 18)}</div>
+                    <div style="font-size:11px; color:#94A3B8; line-height:1.3; margin-bottom:5px;">Total Findings<br/>Analysed</div>
+                    <div style="font-size:24px; font-weight:700; color:#F8FAFC; font-variant-numeric:tabular-nums;">{analytics['total_findings_analysed']}</div>
+                </div>
+            </div>
+        </div>
+        """
+    )
+
+
+def render_risk_donut_panel(analytics: Dict[str, Any]):
+    """Render reference multi-segment SVG Risk Distribution donut chart + percentage breakdown."""
+    risk_counts = analytics.get("risk_counts") or {}
+    tiers = [
+        ("Critical", int(risk_counts.get("CRITICAL", 0)), "#F43F5E"),
+        ("High", int(risk_counts.get("HIGH", 0)), "#F59E0B"),
+        ("Medium", int(risk_counts.get("MEDIUM", 0)), "#3B82F6"),
+        ("Low", int(risk_counts.get("LOW", 0)), "#10B981"),
+    ]
+    total = sum(cnt for _, cnt, _ in tiers)
+    radius = 40
+    circ = 2 * 3.14159265 * radius
+
+    arcs_svg = []
+    if total == 0:
+        arcs_svg.append(f'<circle cx="56" cy="56" r="{radius}" fill="none" stroke="#1E293B" stroke-width="14" />')
+    else:
+        arcs_svg.append(f'<circle cx="56" cy="56" r="{radius}" fill="none" stroke="#1E293B" stroke-width="14" />')
+        offset = 0.0
+        for _, cnt, col in tiers:
+            if cnt <= 0:
+                continue
+            seg_len = (cnt / total) * circ
+            arcs_svg.append(
+                f'<circle cx="56" cy="56" r="{radius}" fill="none" stroke="{col}" stroke-width="14" '
+                f'stroke-dasharray="{seg_len:.2f} {circ - seg_len:.2f}" '
+                f'stroke-dashoffset="{-offset:.2f}" transform="rotate(-90 56 56)" />'
+            )
+            offset += seg_len
+
+    legend_rows = []
+    for name, cnt, col in tiers:
+        pct = round((cnt / total) * 100, 1) if total > 0 else 0.0
+        legend_rows.append(
+            f'<div class="adv-leg-row">'
+            f'<span class="adv-leg-left"><span class="grc-dot" style="background:{col};"></span>{name}</span>'
+            f'<span class="adv-leg-pct">{pct}%</span>'
+            f'</div>'
+        )
+
+    render_html(
+        f"""
+        <div>
+            <div class="grc-card-title" style="margin-bottom:10px;">
+                <span class="grc-card-title-left">
+                    {lucide_svg("layers", "#8B7BEA", 15)}
+                    <span>Risk Distribution</span>
+                </span>
+            </div>
+            <div class="adv-donut-layout">
+                <svg width="118" height="118" viewBox="0 0 112 112" style="flex-shrink:0;">
+                    {"".join(arcs_svg)}
+                    <text x="56" y="54" text-anchor="middle" fill="#F8FAFC" font-size="20" font-weight="700" font-family="Inter, sans-serif">{total}</text>
+                    <text x="56" y="68" text-anchor="middle" fill="#94A3B8" font-size="9" font-weight="500" font-family="Inter, sans-serif">Audits</text>
+                </svg>
+                <div class="adv-donut-legend">
+                    {"".join(legend_rows)}
+                </div>
+            </div>
+        </div>
+        """
+    )
+
+
+def render_advanced_activity_table(records: List[Dict[str, Any]], max_rows: int = 5):
+    """Render reference 6-column enterprise Recent Audit Activity table (ID, Document, Date, Status, Risk, Action)."""
+    rows_html = []
+    doc_svg = lucide_svg("docs", "#64748B", 13)
+    for r in records[:max_rows]:
+        status = str(r.get("status", "INSUFFICIENT_EVIDENCE")).upper()
+        risk = classify_record_risk(r)
+
+        if status == "COMPLIANT":
+            st_badge = '<span class="mi-pill mi-pill-ok">✓ Compliant</span>'
+        elif status == "NON_COMPLIANT":
+            st_badge = '<span class="mi-pill mi-pill-fail">✕ Non-Compliant</span>'
+        else:
+            st_badge = '<span class="mi-pill mi-pill-warn">⚠ Insufficient</span>'
+
+        if risk == "CRITICAL":
+            rk_badge = '<span class="mi-pill mi-pill-fail">Critical</span>'
+        elif risk == "HIGH":
+            rk_badge = '<span class="mi-pill mi-pill-warn">High</span>'
+        elif risk == "MEDIUM":
+            rk_badge = '<span class="mi-pill mi-pill-info">Medium</span>'
+        else:
+            rk_badge = '<span class="mi-pill mi-pill-ok">Low</span>'
+
+        doc_title = html.escape((r.get("regulation_title") or "Compliance Check")[:64])
+        ts_val = html.escape(str(r.get("timestamp", ""))[:16])
+        rows_html.append(
+            f'<tr>'
+            f'<td style="font-weight:600; color:#9B8CF2; font-variant-numeric:tabular-nums;">#{r["id"]}</td>'
+            f'<td style="font-weight:500; color:#F1F5F9;"><span style="display:inline-flex; align-items:center; gap:7px;">{doc_svg}<span>{doc_title}</span></span></td>'
+            f'<td style="color:#94A3B8; font-variant-numeric:tabular-nums; white-space:nowrap;">{ts_val}</td>'
+            f'<td>{st_badge}</td>'
+            f'<td>{rk_badge}</td>'
+            f'<td style="text-align:right;"><span style="display:inline-block; font-size:11px; font-weight:600; color:#E2E8F0; background:rgba(79,70,229,0.22); border:1px solid rgba(99,102,241,0.4); border-radius:6px; padding:3px 10px;">View &rarr;</span></td>'
+            f'</tr>'
+        )
+
+    render_html(
+        f"""
+        <div class="grc-table-wrap">
+            <table class="grc-table">
+                <thead>
+                    <tr>
+                        <th style="width:74px;">Audit ID</th>
+                        <th>Document / Assessment</th>
+                        <th style="width:150px;">Date &amp; Time</th>
+                        <th style="width:138px;">Status</th>
+                        <th style="width:105px;">Risk Level</th>
+                        <th style="width:88px; text-align:right;">Action</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {"".join(rows_html)}
+                </tbody>
+            </table>
+        </div>
+        """
+    )
+
+
 def render_compliance_health_widget(health_stats: Dict[str, Any], analytics: Dict[str, Any]):
     """Render compact circular SVG health ring + segmented evidence breakdown inside one card."""
     score = float(health_stats.get("health_score_pct", 0.0))
@@ -1261,6 +1808,66 @@ def build_risk_distribution_chart(risk_counts: Dict[str, int], height: int = 242
         .properties(height=height)
         .configure_view(strokeWidth=0, fill="#151F32")
         .configure(background="#151F32", padding={"left": 4, "right": 8, "top": 6, "bottom": 4})
+    )
+
+
+def build_advanced_risk_trend_chart(trend_rows: List[Dict[str, Any]], height: int = 186) -> alt.Chart:
+    """Reference smooth indigo-violet spline Audit Risk Trend area chart over real persisted audits."""
+    severity_map = {"CRITICAL": 100, "HIGH": 75, "MEDIUM": 45, "LOW": 15}
+    mapped_rows = []
+    for row in trend_rows:
+        rk = str(row.get("Risk", "MEDIUM")).upper()
+        mapped_rows.append({
+            **row,
+            "RiskScore": severity_map.get(rk, row.get("Score Value", 50)),
+            "VerdictLabel": str(row.get("Status", "")).replace("_", " ").title(),
+        })
+    df = pd.DataFrame(mapped_rows)
+    area_grad = alt.Gradient(
+        gradient="linear",
+        stops=[
+            alt.GradientStop(color="rgba(124, 108, 246, 0.36)", offset=0),
+            alt.GradientStop(color="rgba(124, 108, 246, 0.02)", offset=1),
+        ],
+        x1=1, x2=1, y1=1, y2=0,
+    )
+    base = alt.Chart(df).encode(
+        x=alt.X(
+            "Audit ID:N",
+            sort=alt.SortField("id_num"),
+            title=None,
+            axis=alt.Axis(
+                domainColor="#263449",
+                tickColor="#263449",
+                labelColor="#94A3B8",
+                labelFontSize=10,
+                labelAngle=0,
+            ),
+        ),
+        y=alt.Y(
+            "RiskScore:Q",
+            scale=alt.Scale(domain=[0, 110]),
+            title=None,
+            axis=alt.Axis(
+                values=[0, 25, 50, 75, 100],
+                gridColor="#212E42",
+                domain=False,
+                tickSize=0,
+                labelColor="#64748B",
+                labelFontSize=9.5,
+            ),
+        ),
+    )
+    area = base.mark_area(interpolate="monotone", color=area_grad)
+    line = base.mark_line(interpolate="monotone", color="#8B7BEA", strokeWidth=2.4)
+    points = base.mark_circle(size=54, color="#8B7BEA", stroke="#F8FAFC", strokeWidth=1.5).encode(
+        tooltip=["Audit ID", "Timestamp", "Risk", "VerdictLabel"],
+    )
+    return (
+        (area + line + points)
+        .properties(height=height)
+        .configure_view(strokeWidth=0, fill="#151F32")
+        .configure(background="#151F32", padding={"left": 2, "right": 6, "top": 6, "bottom": 2})
     )
 
 

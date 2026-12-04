@@ -84,6 +84,16 @@ BEGINNER_NAV_LABELS = {
 }
 
 ADVANCED_NAV_LABELS = {
+    "overview": "Overview",
+    "audit": "Compliance Audit",
+    "policies": "Policy Library",
+    "analytics": "Intelligence & Analytics",
+    "drift": "Regulatory Drift",
+    "reports": "Reports & Certificates",
+    "health": "System Health",
+}
+
+_LEGACY_ADVANCED_LABELS = {
     "overview": "◈ Overview",
     "audit": "◎ Compliance Audit",
     "policies": "▤ Policy Library",
@@ -295,6 +305,9 @@ def _resolve_workspace_key(target: str) -> Optional[str]:
     if target in WORKSPACE_KEYS:
         return target
     for key, lbl in ADVANCED_NAV_LABELS.items():
+        if target == lbl:
+            return key
+    for key, lbl in _LEGACY_ADVANCED_LABELS.items():
         if target == lbl:
             return key
     for key, lbl in BEGINNER_NAV_LABELS.items():
@@ -1091,115 +1104,122 @@ def render_advanced_overview():
     analytics = ui_theme.compute_dashboard_analytics(records, health_stats)
     last_ts = records[0]["timestamp"] if records else "No audits yet"
 
-    # Compact Header Bar with Timestamp & Restraint Actions
-    hdr_col, ref_col, act_col = st.columns([3.6, 0.85, 1.15], gap="small")
+    # Header Bar matching reference: Kicker + Product Title + Calendar Last Updated + Refresh
+    hdr_col, ts_col, ref_col = st.columns([3.55, 1.35, 0.85], gap="small")
     with hdr_col:
-        ui_theme.render_page_header(
-            kicker="AI COMPLIANCE INTELLIGENCE",
-            title="Governance & Policy Monitoring Platform",
-            subtitle="Monitor policy compliance, detect statutory risks, and audit verified evidence.",
-            icon_name="grid",
-            badge_text=f"Updated: {last_ts}",
+        ui_theme.render_html(
+            """
+            <div class="adv-ov-hdr">
+                <div class="adv-ov-kicker">OVERVIEW</div>
+                <div class="adv-ov-title">AI Compliance Intelligence</div>
+                <p class="adv-ov-sub">Monitor compliance. Detect risks. Verify evidence.</p>
+            </div>
+            """
+        )
+    with ts_col:
+        st.write("")
+        ui_theme.render_html(
+            f"""
+            <div class="adv-ts-card">
+                {ui_theme.lucide_svg("calendar", "#94A3B8", 16)}
+                <div>
+                    <div class="adv-ts-lbl">Last Updated</div>
+                    <div class="adv-ts-val">{html.escape(str(last_ts))}</div>
+                </div>
+            </div>
+            """
         )
     with ref_col:
         st.write("")
         if st.button("⟳ Refresh", type="secondary", key="ov_btn_refresh", use_container_width=True):
             st.rerun()
-    with act_col:
-        st.write("")
-        st.button(
-            "◎ New Audit",
-            type="primary",
-            on_click=_navigate_to,
-            args=("◎ Compliance Audit",),
-            use_container_width=True,
-            key="ov_btn_audit",
-        )
 
-    # 4 Custom Equal-Height KPI Cards (Zero Thick Bottom Bars)
-    ui_theme.render_kpi_strip([
+    # Row 1: 4 Tinted Horizontal KPI Cards
+    ui_theme.render_advanced_kpi_strip([
         {
             "label": "Total Audits",
             "value": analytics["total_audits"],
-            "desc": "Evaluations persisted in SQLite",
-            "accent": "#4F83E8",
-            "icon": "activity",
+            "desc": "Regulatory evaluations performed",
+            "accent": "#8B7BEA",
+            "icon": "layers",
+            "bg_tint": "linear-gradient(135deg, rgba(99, 102, 241, 0.14), rgba(21, 31, 50, 0.94))",
+            "border_tint": "rgba(129, 140, 248, 0.25)",
+            "circle_bg": "rgba(99, 102, 241, 0.16)",
         },
         {
             "label": "Compliant Findings",
             "value": analytics["compliant_findings"],
-            "desc": f"Across {analytics['compliant_audits']} passing audit(s)",
+            "desc": "Audits meeting policy requirements",
             "accent": "#10B981",
             "icon": "check",
+            "bg_tint": "linear-gradient(135deg, rgba(16, 185, 129, 0.14), rgba(21, 31, 50, 0.94))",
+            "border_tint": "rgba(16, 185, 129, 0.26)",
+            "circle_bg": "rgba(16, 185, 129, 0.16)",
         },
         {
             "label": "Non-Compliant Findings",
             "value": analytics["non_compliant_findings"],
-            "desc": f"Across {analytics['non_compliant_audits']} flagged audit(s)",
+            "desc": "Audits with policy violations",
             "accent": "#EF4444",
             "icon": "x",
+            "bg_tint": "linear-gradient(135deg, rgba(239, 68, 68, 0.13), rgba(21, 31, 50, 0.94))",
+            "border_tint": "rgba(239, 68, 68, 0.26)",
+            "circle_bg": "rgba(239, 68, 68, 0.16)",
         },
         {
             "label": "High-Risk Findings",
             "value": analytics["high_risk_findings"],
-            "desc": "Critical & high-severity conflicts",
+            "desc": "Critical or high-severity issues",
             "accent": "#F59E0B",
-            "icon": "risk",
+            "icon": "alert",
+            "bg_tint": "linear-gradient(135deg, rgba(245, 158, 11, 0.13), rgba(21, 31, 50, 0.94))",
+            "border_tint": "rgba(245, 158, 11, 0.26)",
+            "circle_bg": "rgba(245, 158, 11, 0.16)",
         },
     ])
 
-    # Primary Grid: [Left: Circular Health & Evidence Integrity] | [Right: Risk Intelligence Charts]
-    col_health, col_charts = st.columns([1.05, 1.95], gap="medium")
+    # Row 2: [Compliance Health & Evidence | Risk Distribution Donut | Audit Risk Trend]
+    c_health, c_risk, c_trend = st.columns([1.45, 1.0, 1.0], gap="medium")
 
-    with col_health:
+    with c_health:
         with st.container(border=True):
-            ui_theme.render_compliance_health_widget(health_stats, analytics)
+            ui_theme.render_advanced_health_panel(health_stats, analytics)
 
-    with col_charts:
-        ch_left, ch_right = st.columns(2, gap="medium")
-        with ch_left:
-            with st.container(border=True):
-                st.markdown(
-                    f"<div class='mi-section-title'>{ui_theme.lucide_svg('risk', '#E09F3E', 15)} Risk Distribution</div>",
-                    unsafe_allow_html=True,
-                )
-                if analytics["total_audits"] == 0:
-                    st.info("No audits recorded yet.")
-                else:
-                    st.altair_chart(ui_theme.build_risk_distribution_chart(analytics["risk_counts"], height=244), use_container_width=True)
-        with ch_right:
-            with st.container(border=True):
-                st.markdown(
-                    f"<div class='mi-section-title'>{ui_theme.lucide_svg('analytics', '#4F83E8', 15)} Compliance Posture Trend</div>",
-                    unsafe_allow_html=True,
-                )
-                if not analytics["trend_rows"]:
-                    st.info("Run audits to view trend.")
-                else:
-                    st.altair_chart(ui_theme.build_trend_chart(analytics["trend_rows"], height=244), use_container_width=True)
+    with c_risk:
+        with st.container(border=True):
+            ui_theme.render_risk_donut_panel(analytics)
 
-    # Recent Audit Activity Custom HTML Table + Compact Record Inspector
+    with c_trend:
+        with st.container(border=True):
+            ui_theme.render_html(
+                f"<div class='grc-card-title' style='margin-bottom:6px;'><span class='grc-card-title-left'>{ui_theme.lucide_svg('trend', '#8B7BEA', 15)}<span>Audit Risk Trend</span></span></div>"
+            )
+            if not analytics["trend_rows"]:
+                st.info("Run audits to view trend.")
+            else:
+                st.altair_chart(ui_theme.build_advanced_risk_trend_chart(analytics["trend_rows"], height=176), use_container_width=True)
+
+    # Row 3: Recent Audit Activity Custom 6-Col HTML Table + Compact Record Inspector
     with st.container(border=True):
-        top_l, top_r = st.columns([3.5, 1.2])
+        top_l, top_r = st.columns([3.8, 1.15])
         with top_l:
-            st.markdown(
-                f"<div class='mi-section-title'>{ui_theme.lucide_svg('report', '#35BFCB', 15)} Recent Audit Activity</div>",
-                unsafe_allow_html=True,
+            ui_theme.render_html(
+                f"<div class='mi-section-title'>{ui_theme.lucide_svg('report', '#8B7BEA', 15)} Recent Audit Activity</div>"
             )
         with top_r:
             st.button(
-                "View Full Ledger →",
-                type="secondary",
+                "View All Audits →",
+                type="primary",
                 on_click=_navigate_to,
-                args=("⌘ Intelligence & Analytics",),
+                args=("analytics",),
                 use_container_width=True,
                 key="ov_btn_full_ledger",
             )
 
         if not records:
-            st.info("No audit records found. Start an evaluation in **◎ Compliance Audit**.")
+            st.info("No audit records found. Start an evaluation in **Compliance Audit**.")
         else:
-            ui_theme.render_audit_activity_table(records, max_rows=8)
+            ui_theme.render_advanced_activity_table(records, max_rows=5)
             st.write("")
             v_col1, v_col2 = st.columns([2.2, 1.0], gap="medium")
             with v_col1:
@@ -2881,24 +2901,45 @@ def main():
     ollama_url = st.session_state.get("cfg_ollama_url", OLLAMA_BASE_URL)
     selected_embed = st.session_state.get("cfg_embed_model", DEFAULT_EMBEDDING_MODEL)
 
-    # Sidebar: Branding + Dual-Mode Toggle + 7-Workspace Navigation + Contextual Connection Box
+    # Sidebar: Branding + Dual-Mode Toggle + 7-Workspace Navigation + System Status & Engine Config
     with st.sidebar:
-        subtitle_txt = "Governance & Policy Monitor" if interface_mode == "beginner" else "Enterprise GRC Platform"
-        ui_theme.render_html(
-            f"""
-            <div class="grc-brand-wrap">
-                <div class="grc-brand-left">
-                    <div class="grc-brand-icon">{ui_theme.lucide_svg("shield", "#4F83E8", 15)}</div>
-                    <div>
-                        <p class="grc-brand-name">AI COMPLIANCE</p>
-                        <p class="grc-brand-sub">{html.escape(subtitle_txt)}</p>
+        if interface_mode == "beginner":
+            ui_theme.render_html(
+                f"""
+                <div class="grc-brand-wrap">
+                    <div class="grc-brand-left">
+                        <div class="grc-brand-icon">{ui_theme.lucide_svg("shield", "#4F83E8", 15)}</div>
+                        <div>
+                            <p class="grc-brand-name">AI COMPLIANCE</p>
+                            <p class="grc-brand-sub">Governance &amp; Policy Monitor</p>
+                        </div>
+                    </div>
+                    <span class="grc-ver-chip">v2.5</span>
+                </div>
+                <div class="grc-nav-section">Interface Mode</div>
+                """
+            )
+        else:
+            ui_theme.render_html(
+                f"""
+                <div class="adv-brand-box">
+                    <div class="adv-brand-top">
+                        <div class="adv-brand-shield">{ui_theme.lucide_svg("shield", "#FFFFFF", 18)}</div>
+                        <div>
+                            <p class="adv-brand-title">AI Compliance Intelligence</p>
+                            <p class="adv-brand-sub">Governance &amp; Policy Monitoring Platform</p>
+                        </div>
+                    </div>
+                    <div class="adv-status-pill">
+                        <span class="grc-dot" style="background:#10B981;"></span>
+                        <span>v2.5</span>
+                        <span style="color:#64748B;">·</span>
+                        <span style="color:#8B7BEA;">Offline AI</span>
                     </div>
                 </div>
-                <span class="grc-ver-chip">v2.5</span>
-            </div>
-            <div class="grc-nav-section">Interface Mode</div>
-            """
-        )
+                <div class="grc-nav-section">Interface Mode</div>
+                """
+            )
 
         st.radio(
             "Interface Mode",
@@ -2909,10 +2950,10 @@ def main():
             on_change=_on_mode_change,
             label_visibility="collapsed",
         )
-        mode_desc = "Simplified view for everyday checks" if interface_mode == "beginner" else "Full enterprise analytics & controls"
-        ui_theme.render_html(f'<div class="grc-mode-hint">{html.escape(mode_desc)}</div>')
+        if interface_mode == "beginner":
+            ui_theme.render_html('<div class="grc-mode-hint">Simplified view for everyday checks</div>')
+            ui_theme.render_html('<div class="grc-nav-section">Menu</div>')
 
-        ui_theme.render_html('<div class="grc-nav-section">Menu</div>' if interface_mode == "beginner" else '<div class="grc-nav-section">Workspaces</div>')
         active_ws = st.radio(
             "Navigation",
             options=WORKSPACE_KEYS,
@@ -2922,6 +2963,8 @@ def main():
             label_visibility="collapsed",
         )
         st.session_state["active_workspace"] = active_ws
+
+        status_slot = st.container()
 
         ollama_reachable, _, available_models = check_ollama_status(ollama_url, "")
         model_options = list(available_models) if available_models else [DEFAULT_LLM_MODEL, "qwen3:8b", "qwen3:1.7b"]
@@ -2935,7 +2978,7 @@ def main():
             selected_llm = cur_llm
 
         if interface_mode == "advanced":
-            st.markdown("<hr class='mi-divider'>", unsafe_allow_html=True)
+            st.write("")
             with st.expander("⚙ Engine Configuration", expanded=False):
                 if st.session_state.get("ollama_base_url") != ollama_url:
                     st.session_state["ollama_base_url"] = ollama_url
@@ -2980,29 +3023,42 @@ def main():
         qd_dot = "#10B981" if (indexed_points > 0 and is_index_compatible) else "#F59E0B"
         em_dot = "#10B981" if (embed_err is None and embed_model_instance is not None) else "#EF4444"
 
-        if interface_mode == "beginner":
-            ready_dot = "#10B981" if (ollama_reachable and model_available and indexed_points > 0 and is_index_compatible and embed_err is None) else "#F59E0B"
-            ui_theme.render_html(
-                f"""
-                <div class="grc-conn-box">
-                    <div style="font-size:9.5px; font-weight:600; letter-spacing:0.08em; color:#64748B; margin-bottom:4px;">QUICK STATUS</div>
-                    <div class="grc-conn-row"><span>AI Service</span><span style="color:{ol_dot}; font-weight:600;">● {'Connected' if model_available else 'Needs Setup'}</span></div>
-                    <div class="grc-conn-row"><span>Policy Search</span><span style="color:{qd_dot}; font-weight:600;">● {'Ready' if (indexed_points > 0 and is_index_compatible) else 'Needs Update'}</span></div>
-                    <div class="grc-conn-row"><span>Overall</span><span style="color:{ready_dot}; font-weight:600;">● {'Ready to Check' if ready_dot == '#10B981' else 'Action Needed'}</span></div>
-                </div>
-                """
-            )
-        else:
-            ui_theme.render_html(
-                f"""
-                <div class="grc-conn-box">
-                    <div style="font-size:9.5px; font-weight:600; letter-spacing:0.08em; color:#64748B; margin-bottom:4px;">SYSTEM CONNECTIONS</div>
-                    <div class="grc-conn-row"><span>Ollama ({html.escape(selected_llm)})</span><span style="color:{ol_dot}; font-weight:600;">● {'Online' if model_available else ('Missing' if ollama_reachable else 'Offline')}</span></div>
-                    <div class="grc-conn-row"><span>Qdrant Vectors</span><span style="color:{qd_dot}; font-weight:600;">● {indexed_points} pts</span></div>
-                    <div class="grc-conn-row"><span>Embeddings</span><span style="color:{em_dot}; font-weight:600;">● {active_embed_dim or 0}d</span></div>
-                </div>
-                """
-            )
+        with status_slot:
+            if interface_mode == "beginner":
+                ready_dot = "#10B981" if (ollama_reachable and model_available and indexed_points > 0 and is_index_compatible and embed_err is None) else "#F59E0B"
+                ui_theme.render_html(
+                    f"""
+                    <div class="grc-conn-box">
+                        <div style="font-size:9.5px; font-weight:600; letter-spacing:0.08em; color:#64748B; margin-bottom:4px;">QUICK STATUS</div>
+                        <div class="grc-conn-row"><span>AI Service</span><span style="color:{ol_dot}; font-weight:600;">● {'Connected' if model_available else 'Needs Setup'}</span></div>
+                        <div class="grc-conn-row"><span>Policy Search</span><span style="color:{qd_dot}; font-weight:600;">● {'Ready' if (indexed_points > 0 and is_index_compatible) else 'Needs Update'}</span></div>
+                        <div class="grc-conn-row"><span>Overall</span><span style="color:{ready_dot}; font-weight:600;">● {'Ready to Check' if ready_dot == '#10B981' else 'Action Needed'}</span></div>
+                    </div>
+                    """
+                )
+            else:
+                ui_theme.render_html(
+                    f"""
+                    <div class="adv-conn-panel">
+                        <div style="display:flex; align-items:center; justify-content:space-between; margin-bottom:6px;">
+                            <span style="font-size:11px; font-weight:600; color:#F1F5F9;">System Status</span>
+                            <span style="font-size:8.5px; font-weight:600; letter-spacing:0.06em; color:#64748B;">SYSTEM CONNECTIONS</span>
+                        </div>
+                        <div class="adv-conn-row">
+                            <span class="adv-conn-left">{ui_theme.lucide_svg("cpu", "#94A3B8", 13)}<span>Ollama ({html.escape(selected_llm)})</span></span>
+                            <span class="grc-dot" style="background:{ol_dot}; width:7px; height:7px;"></span>
+                        </div>
+                        <div class="adv-conn-row">
+                            <span class="adv-conn-left">{ui_theme.lucide_svg("database", "#94A3B8", 13)}<span>Qdrant Vector Store ({indexed_points})</span></span>
+                            <span class="grc-dot" style="background:{qd_dot}; width:7px; height:7px;"></span>
+                        </div>
+                        <div class="adv-conn-row">
+                            <span class="adv-conn-left">{ui_theme.lucide_svg("layers", "#94A3B8", 13)}<span>Local Embeddings ({active_embed_dim or 0}d)</span></span>
+                            <span class="grc-dot" style="background:{em_dot}; width:7px; height:7px;"></span>
+                        </div>
+                    </div>
+                    """
+                )
 
     can_run = check_and_render_readiness(
         indexed_points=indexed_points,
