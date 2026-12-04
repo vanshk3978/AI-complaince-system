@@ -1,11 +1,10 @@
-"""AI Compliance & Policy Drift Monitor — Consolidated Streamlit Application.
+"""AI COMPLIANCE INTELLIGENCE — Governance & Policy Monitoring Platform.
 
-Streamlined 3-Workspace Architecture powered by modular backend engines:
-1. Tab 1: Unified Compliance Audit Engine (Single Text, Multi-Clause, Single/Multi-PDF & Preset Suites)
-2. Tab 2: Compliance Intelligence Dashboard (Health Score, High-Risk Policy Matrix, Audit History & Unified Exports)
-3. Tab 3: Regulatory Change & Policy Drift Analysis (Emerging Benchmarks, Full-Suite Drift Scan & Impact Tracking)
-
-100% offline local AI stack: Ollama + HuggingFace Embeddings + Local Qdrant + SQLite + ReportLab.
+Enterprise Midnight Intelligence interface built over the consolidated, 100% offline backend:
+- Sidebar 7-Workspace Navigation (Overview, Compliance Audit, Policy Library,
+  Intelligence & Analytics, Regulatory Drift, Reports & Certificates, System Health)
+- Zero cloud AI dependencies (Local Ollama + HuggingFace Embeddings + Local Qdrant + SQLite + ReportLab)
+- Full backward compatibility for existing test suites and headless verification.
 """
 
 import os
@@ -13,6 +12,7 @@ import html
 from datetime import datetime
 from typing import Any, Dict, List, Optional
 
+import pandas as pd
 import qdrant_client
 import streamlit as st
 from dotenv import load_dotenv
@@ -24,6 +24,7 @@ from llama_index.vector_stores.qdrant import QdrantVectorStore
 
 import audit_db
 import compliance_core
+import ui_theme
 from compliance_core import (
     COMPLIANCE_PROMPT_TEMPLATE,
     ComplianceAuditEngine,
@@ -40,6 +41,8 @@ from compliance_core import (
 # Load environment variables
 load_dotenv()
 
+APP_VERSION = "v2.5 Enterprise"
+
 # --- System & Local AI Configuration Defaults ---
 OLLAMA_BASE_URL = compliance_core.DEFAULT_OLLAMA_BASE_URL
 DEFAULT_LLM_MODEL = compliance_core.DEFAULT_LLM_MODEL
@@ -53,9 +56,18 @@ INDEX_METADATA_FILE = os.path.join(QDRANT_DB_PATH, "index_metadata.json")
 OLLAMA_KEEP_ALIVE = compliance_core.OLLAMA_KEEP_ALIVE
 OLLAMA_MAX_TOKENS = compliance_core.OLLAMA_MAX_TOKENS
 
-# Unified canonical benchmarks exposed for compatibility & direct UI use
 DRIFT_PRESETS = compliance_core.get_drift_presets()
 BATCH_REGULATION_SUITES = compliance_core.get_batch_suites()
+
+NAV_OPTIONS = [
+    "◈ Overview",
+    "◎ Compliance Audit",
+    "▤ Policy Library",
+    "⌘ Intelligence & Analytics",
+    "⇄ Regulatory Drift",
+    "▣ Reports & Certificates",
+    "⚙ System Health",
+]
 
 DEFAULT_POLICY_CONTENT = """Global Data Retention and Marketing Policy
 Effective Date: January 1, 2024
@@ -215,297 +227,30 @@ def get_compliance_query_engine(
     return query_engine
 
 
-# --- Adaptive Dark/Light Theme & Glassmorphic SaaS Styling ---
+# --- Shared Reusable UI Helpers ---
 
-def sync_theme_bridge():
-    """Observe Streamlit computed theme (Light vs Dark) and bind [data-theme] dynamically."""
-    st.html(
-        """
-        <script>
-        (function() {
-            function updateActiveTheme() {
-                try {
-                    const app = document.querySelector('.stApp');
-                    if (!app) return;
-
-                    let theme = 'dark';
-                    const cs = window.getComputedStyle(app);
-                    if (cs.colorScheme === 'light') {
-                        theme = 'light';
-                    } else if (cs.colorScheme === 'dark') {
-                        theme = 'dark';
-                    } else {
-                        const bg = cs.backgroundColor || '';
-                        const rgb = bg.match(/\\d+/g);
-                        if (rgb && rgb.length >= 3) {
-                            const brightness = (parseInt(rgb[0])*299 + parseInt(rgb[1])*587 + parseInt(rgb[2])*114) / 1000;
-                            theme = brightness > 128 ? 'light' : 'dark';
-                        }
-                    }
-
-                    if (document.documentElement.getAttribute('data-theme') !== theme) {
-                        document.documentElement.setAttribute('data-theme', theme);
-                    }
-                    if (app.getAttribute('data-theme') !== theme) {
-                        app.setAttribute('data-theme', theme);
-                    }
-                } catch(e) {}
-            }
-
-            updateActiveTheme();
-            document.addEventListener('click', () => {
-                setTimeout(updateActiveTheme, 50);
-                setTimeout(updateActiveTheme, 200);
-            });
-            if (!window.__stThemeSyncActive) {
-                window.__stThemeSyncActive = true;
-                setInterval(updateActiveTheme, 200);
-            }
-        })();
-        </script>
-        """,
-        unsafe_allow_javascript=True,
-    )
+def _navigate_to(nav_label: str):
+    """Callback-safe navigation switcher across the 7 platform workspaces."""
+    if nav_label in NAV_OPTIONS:
+        st.session_state["sidebar_nav_radio"] = nav_label
 
 
-def render_custom_css():
-    """Inject glassmorphism design tokens supporting Light and Dark themes."""
-    st.markdown(
-        """
-        <style>
-        :root {
-            --bg-main: #0b101b;
-            --bg-gradient: radial-gradient(circle at 10% 10%, #0d1527 0%, #05070d 100%);
-            --bg-sidebar: #050811;
-            --text-primary: #f8fafc;
-            --text-secondary: #cbd5e1;
-            --text-muted: #94a3b8;
-            --card-bg: rgba(15, 23, 42, 0.55);
-            --card-border: rgba(255, 255, 255, 0.08);
-            --card-shadow: 0 10px 40px -10px rgba(0, 0, 0, 0.5);
-            --input-bg: rgba(10, 15, 30, 0.6);
-            --input-border: rgba(255, 255, 255, 0.12);
-            --input-text: #f1f5f9;
-            --hr-border: rgba(255, 255, 255, 0.08);
-            --title-gradient: linear-gradient(135deg, #ffffff 30%, #a5b4fc 100%);
-            --metric-val-color: #a5b4fc;
-        }
-
-        [data-theme="light"],
-        html[data-theme="light"] body,
-        .stApp[data-theme="light"] {
-            --bg-main: #f8fafc;
-            --bg-gradient: linear-gradient(135deg, #f8fafc 0%, #edf2f7 50%, #e2e8f0 100%);
-            --bg-sidebar: #ffffff;
-            --text-primary: #0f172a;
-            --text-secondary: #334155;
-            --text-muted: #64748b;
-            --card-bg: #ffffff;
-            --card-border: rgba(203, 213, 225, 0.85);
-            --card-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.06), 0 4px 6px -2px rgba(0, 0, 0, 0.03);
-            --input-bg: #ffffff;
-            --input-border: #cbd5e1;
-            --input-text: #0f172a;
-            --hr-border: rgba(0, 0, 0, 0.08);
-            --title-gradient: linear-gradient(135deg, #0f172a 30%, #4338ca 100%);
-            --metric-val-color: #4338ca;
-        }
-
-        [data-theme="dark"],
-        html[data-theme="dark"] body,
-        .stApp[data-theme="dark"] {
-            --bg-main: #0b101b;
-            --bg-gradient: radial-gradient(circle at 10% 10%, #0d1527 0%, #05070d 100%);
-            --bg-sidebar: #050811;
-            --text-primary: #f8fafc;
-            --text-secondary: #cbd5e1;
-            --text-muted: #94a3b8;
-            --card-bg: rgba(15, 23, 42, 0.55);
-            --card-border: rgba(255, 255, 255, 0.08);
-            --card-shadow: 0 10px 40px -10px rgba(0, 0, 0, 0.5);
-            --input-bg: rgba(10, 15, 30, 0.6);
-            --input-border: rgba(255, 255, 255, 0.12);
-            --input-text: #f1f5f9;
-            --hr-border: rgba(255, 255, 255, 0.08);
-            --title-gradient: linear-gradient(135deg, #ffffff 30%, #a5b4fc 100%);
-            --metric-val-color: #a5b4fc;
-        }
-
-        html, body, [data-testid="stAppViewContainer"], .stApp {
-            font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif !important;
-            background: var(--bg-gradient) !important;
-            color: var(--text-primary) !important;
-            transition: background 0.25s ease, color 0.25s ease;
-        }
-
-        .saas-title {
-            background: var(--title-gradient);
-            -webkit-background-clip: text;
-            -webkit-text-fill-color: transparent;
-            font-weight: 800;
-            font-size: 38px;
-            letter-spacing: -0.03em;
-            margin-bottom: 5px;
-        }
-
-        .saas-subtitle {
-            font-size: 16px;
-            color: var(--text-muted);
-            font-weight: 400;
-            margin-bottom: 25px;
-        }
-
-        .theme-heading-h2 {
-            color: var(--text-primary) !important;
-            font-weight: 700;
-            margin-bottom: 10px;
-        }
-
-        .theme-heading-h3 {
-            color: var(--text-primary) !important;
-            font-size: 16px;
-            font-weight: 700;
-            margin-bottom: 5px;
-        }
-
-        .theme-subtext {
-            color: var(--text-muted) !important;
-            font-size: 13px !important;
-            margin-bottom: 15px !important;
-        }
-
-        .theme-divider {
-            border: none !important;
-            border-top: 1px solid var(--hr-border) !important;
-            margin: 15px 0 !important;
-        }
-
-        .compliance-card {
-            background: var(--card-bg);
-            backdrop-filter: blur(16px);
-            -webkit-backdrop-filter: blur(16px);
-            border: 1px solid var(--card-border);
-            border-radius: 16px;
-            padding: 24px;
-            margin-bottom: 24px;
-            box-shadow: var(--card-shadow);
-            color: var(--text-primary);
-            transition: all 0.25s ease;
-        }
-
-        .badge-compliant {
-            background: rgba(16, 185, 129, 0.12);
-            border: 1px solid rgba(16, 185, 129, 0.35);
-            color: #10b981;
-            border-radius: 20px;
-            padding: 6px 14px;
-            font-weight: 700;
-            font-size: 12px;
-            letter-spacing: 0.05em;
-            text-transform: uppercase;
-        }
-
-        .badge-non-compliant {
-            background: rgba(239, 68, 68, 0.12);
-            border: 1px solid rgba(239, 68, 68, 0.35);
-            color: #ef4444;
-            border-radius: 20px;
-            padding: 6px 14px;
-            font-weight: 700;
-            font-size: 12px;
-            letter-spacing: 0.05em;
-            text-transform: uppercase;
-        }
-
-        .badge-insufficient {
-            background: rgba(245, 158, 11, 0.12);
-            border: 1px solid rgba(245, 158, 11, 0.35);
-            color: #f59e0b;
-            border-radius: 20px;
-            padding: 6px 14px;
-            font-weight: 700;
-            font-size: 12px;
-            letter-spacing: 0.05em;
-            text-transform: uppercase;
-        }
-
-        div.stButton > button {
-            background: linear-gradient(135deg, #4f46e5 0%, #3b82f6 100%) !important;
-            color: #ffffff !important;
-            border: none !important;
-            border-radius: 10px !important;
-            padding: 12px 28px !important;
-            font-weight: 600 !important;
-            font-size: 15px !important;
-            letter-spacing: -0.01em !important;
-            box-shadow: 0 4px 20px 0 rgba(79, 70, 229, 0.3) !important;
-            transition: all 0.25s cubic-bezier(0.16, 1, 0.3, 1) !important;
-            width: 100% !important;
-        }
-
-        div.stButton > button:hover {
-            transform: translateY(-2px) !important;
-            box-shadow: 0 8px 25px 0 rgba(79, 70, 229, 0.45) !important;
-            background: linear-gradient(135deg, #6366f1 0%, #4f46e5 100%) !important;
-        }
-
-        [data-testid="stSidebar"] {
-            background-color: var(--bg-sidebar) !important;
-            border-right: 1px solid var(--card-border) !important;
-            transition: background-color 0.25s ease;
-        }
-
-        [data-testid="stSidebar"] h2, [data-testid="stSidebar"] h3 {
-            font-weight: 700;
-            color: var(--text-primary) !important;
-        }
-
-        textarea, input {
-            background-color: var(--input-bg) !important;
-            border: 1px solid var(--input-border) !important;
-            color: var(--input-text) !important;
-            border-radius: 10px !important;
-            font-size: 14px !important;
-            transition: all 0.25s ease !important;
-        }
-
-        textarea:focus, input:focus {
-            border-color: #6366f1 !important;
-            box-shadow: 0 0 0 2px rgba(99, 102, 241, 0.25) !important;
-        }
-
-        .metric-container {
-            background: var(--card-bg);
-            border: 1px solid var(--card-border);
-            border-radius: 12px;
-            padding: 16px;
-            text-align: center;
-            margin-top: 15px;
-            box-shadow: var(--card-shadow);
-        }
-        .metric-val {
-            font-size: 26px;
-            font-weight: 800;
-            color: var(--metric-val-color);
-        }
-        .metric-lbl {
-            font-size: 11px;
-            text-transform: uppercase;
-            letter-spacing: 0.1em;
-            color: var(--text-muted);
-            margin-top: 5px;
-        }
-
-        .status-item-ok { color: #10b981; font-size: 12px; margin-bottom: 4px; font-weight: 500; }
-        .status-item-warn { color: #f59e0b; font-size: 12px; margin-bottom: 4px; font-weight: 500; }
-        .status-item-err { color: #ef4444; font-size: 12px; margin-bottom: 4px; font-weight: 500; }
-        </style>
-        """,
-        unsafe_allow_html=True,
-    )
+def _status_pill_html(status: str) -> str:
+    """Render standardized semantic pill badge for compliance status."""
+    s = str(status or "").upper()
+    if s == "COMPLIANT":
+        return '<span class="mi-pill mi-pill-ok">✓ COMPLIANT</span>'
+    if s == "NON_COMPLIANT":
+        return '<span class="mi-pill mi-pill-fail">✕ NON-COMPLIANT</span>'
+    return '<span class="mi-pill mi-pill-warn">⚠ INSUFFICIENT EVIDENCE</span>'
 
 
-# --- Shared UI Helpers (Readiness Guard, Unified Export Bar & Evidence Report) ---
+def _risk_pill_html(risk: str) -> str:
+    """Render standardized risk severity pill."""
+    r = str(risk or "MEDIUM").upper()
+    cls = "mi-pill-fail" if r == "CRITICAL" else ("mi-pill-warn" if r == "HIGH" else ("mi-pill-info" if r == "MEDIUM" else "mi-pill-ok"))
+    return f'<span class="mi-pill {cls}">⬡ {html.escape(r)}</span>'
+
 
 def check_and_render_readiness(
     indexed_points: int,
@@ -517,61 +262,21 @@ def check_and_render_readiness(
     selected_llm: str,
     embed_err: Optional[str],
 ) -> bool:
-    """Validate system readiness once and display actionable diagnostic cards when blocked."""
+    """Validate backend readiness and render structured Midnight Intelligence alerts when blocked."""
     if indexed_points == 0:
-        st.markdown(
-            """
-            <div class='compliance-card' style='border-color: rgba(245, 158, 11, 0.4);'>
-                <strong style='color:#f59e0b;'>⚠️ Database Empty</strong>
-                <p style='color:var(--text-secondary); font-size:14px; margin-top:5px;'>Please click 'Rebuild Vector Index' in the left sidebar to index your policy files.</p>
-            </div>
-            """,
-            unsafe_allow_html=True,
-        )
+        st.warning("⚠ Vector Index Empty — Open **▤ Policy Library** and rebuild the Qdrant vector index before running audits.")
         return False
     if not is_index_compatible:
-        st.markdown(
-            f"""
-            <div class='compliance-card' style='border-color: rgba(245, 158, 11, 0.4);'>
-                <strong style='color:#f59e0b;'>⚠️ Index Incompatible</strong>
-                <p style='color:var(--text-secondary); font-size:14px; margin-top:5px;'>{html.escape(compat_msg)}</p>
-            </div>
-            """,
-            unsafe_allow_html=True,
-        )
+        st.warning(f"⚠ Index Incompatible — {compat_msg}")
         return False
     if not ollama_reachable:
-        st.markdown(
-            f"""
-            <div class='compliance-card' style='border-color: rgba(239, 68, 68, 0.4);'>
-                <strong style='color:#ef4444;'>🚨 Ollama Offline</strong>
-                <p style='color:var(--text-secondary); font-size:14px; margin-top:5px;'>Local AI service unavailable at <code>{html.escape(ollama_url)}</code>.</p>
-            </div>
-            """,
-            unsafe_allow_html=True,
-        )
+        st.error(f"✕ Ollama Disconnected — Start local Ollama service at `{ollama_url}`.")
         return False
     if not model_available:
-        st.markdown(
-            f"""
-            <div class='compliance-card' style='border-color: rgba(245, 158, 11, 0.4);'>
-                <strong style='color:#f59e0b;'>⚠️ Model Not Installed</strong>
-                <p style='color:var(--text-secondary); font-size:14px; margin-top:5px;'>Configured model <code>{html.escape(selected_llm)}</code> is not available in Ollama.</p>
-            </div>
-            """,
-            unsafe_allow_html=True,
-        )
+        st.warning(f"⚠ LLM Model Unavailable — Model `{selected_llm}` is not installed in Ollama.")
         return False
     if embed_err is not None:
-        st.markdown(
-            f"""
-            <div class='compliance-card' style='border-color: rgba(239, 68, 68, 0.4);'>
-                <strong style='color:#ef4444;'>🚨 Embedding Model Error</strong>
-                <p style='color:var(--text-secondary); font-size:14px; margin-top:5px;'>{html.escape(str(embed_err))}</p>
-            </div>
-            """,
-            unsafe_allow_html=True,
-        )
+        st.error(f"✕ Embedding Model Unavailable — {embed_err}")
         return False
     return True
 
@@ -584,7 +289,7 @@ def render_unified_export_bar(
     records: Optional[List[Dict[str, Any]]] = None,
     report_title: Optional[str] = None,
 ):
-    """Render synchronized PDF, CSV, and JSON download buttons for single, batch, or historical views."""
+    """Render synchronized PDF, CSV, and JSON download actions preserving exact backend behavior."""
     stable_tag = (
         str(audit_id)
         if audit_id is not None
@@ -595,18 +300,18 @@ def render_unified_export_bar(
     with c_pdf:
         pdf_eligible = True
         ineligible_msg = ""
-        pdf_label = "📥 Export PDF"
+        pdf_label = "↗ Export PDF Report"
         if scope == "single" and audit_id is not None:
             rec = audit_db.get_audit_by_id(audit_id)
             pdf_eligible, ineligible_msg = audit_db.is_certificate_eligible(rec)
             if rec and rec.get("status") == "COMPLIANT":
-                pdf_label = "📄 Download Certificate (PDF)"
+                pdf_label = "▣ Download Certificate (PDF)"
             elif rec and rec.get("status") == "NON_COMPLIANT":
-                pdf_label = "📄 Download Discrepancy Report (PDF)"
+                pdf_label = "▣ Discrepancy Report (PDF)"
 
         if not pdf_eligible:
             st.button(
-                "🚫 Certificate Disabled (Incomplete Audit)",
+                "⚠ Certificate Unavailable (Incomplete)",
                 disabled=True,
                 key=f"{key_prefix}_pdf_disabled",
                 help=ineligible_msg,
@@ -643,7 +348,7 @@ def render_unified_export_bar(
                 records=records,
             )
             st.download_button(
-                label="📥 Export CSV",
+                label="↗ Export CSV",
                 data=csv_text,
                 file_name=f"compliance_{scope}_{stable_tag}.csv",
                 mime="text/csv",
@@ -663,7 +368,7 @@ def render_unified_export_bar(
                 records=records,
             )
             st.download_button(
-                label="📥 Export JSON",
+                label="↗ Export JSON",
                 data=json_text,
                 file_name=f"compliance_{scope}_{stable_tag}.json",
                 mime="application/json",
@@ -683,12 +388,14 @@ def render_compliance_report(
     evidence_summary: Optional[dict] = None,
     audit_id: Optional[int] = None,
 ):
-    """Render unified Evidence-Based Compliance Report with citation & attribution badges."""
+    """Render structured Evidence-Based Compliance Results (compatible with unit tests)."""
     status = structured_res.get("status", "INSUFFICIENT_EVIDENCE")
     ev_summary = evidence_summary or summarize_evidence_quality(verified_findings)
+    risk_tier = ui_theme.classify_record_risk({"status": status, "findings": verified_findings, "reason": structured_res.get("reason", "")})
 
     with st.container(border=True):
-        st.subheader("Audit Verdict")
+        # Section 1: Compliance Summary
+        st.subheader("Compliance Summary")
         if status == "NON_COMPLIANT":
             st.error("⚠️ Audit Verdict: NON-COMPLIANT")
         elif status == "COMPLIANT":
@@ -696,21 +403,21 @@ def render_compliance_report(
         else:
             st.warning("⚠️ Audit Verdict: INSUFFICIENT EVIDENCE")
 
-        if ev_summary.get("total_findings", 0) > 0:
-            st.caption(
-                f"🛡️ Evidence Verification Confidence: **{ev_summary['evidence_confidence_pct']}%** "
-                f"({ev_summary['verified_count']} verbatim verified, "
-                f"{ev_summary['partial_count']} partial, "
-                f"{ev_summary['unverified_count']} unverified)"
-                + (f" • Saved as Audit #{audit_id}" if audit_id else "")
-            )
-
-        st.divider()
-        st.markdown("#### Executive Summary")
         st.write(structured_res.get("reason", "N/A"))
-        st.divider()
 
-        st.markdown("#### Evidence-Verified Findings & Citations")
+        # Section 2: Risk Overview & Evidence Confidence
+        st.divider()
+        st.markdown("#### Risk Overview & Evidence Verification")
+        r_c1, r_c2, r_c3 = st.columns(3)
+        r_c1.metric("Risk Classification", risk_tier)
+        r_c2.metric("Evidence Confidence", f"{ev_summary.get('evidence_confidence_pct', 100.0)}%")
+        r_c3.metric("Verified Citations", f"{ev_summary.get('verified_count', 0)} / {ev_summary.get('total_findings', 0)}")
+        if audit_id:
+            st.caption(f"Recorded as Audit **#{audit_id}** • Partial: {ev_summary.get('partial_count', 0)} • Unverified: {ev_summary.get('unverified_count', 0)}")
+
+        # Section 3 & 4: Compliance Findings & Evidence Verification
+        st.divider()
+        st.markdown("#### Compliance Findings & Citation Verification")
         if not verified_findings:
             st.info(structured_res.get("reason", "No specific policy discrepancy findings identified."))
         else:
@@ -728,47 +435,41 @@ def render_compliance_report(
                     is_verified = finding.get("is_verified", True)
                     ver_note = finding.get("verification_note", "")
                     if is_verified:
-                        st.caption(f"✓ Evidence Status: {ver_note}")
+                        st.caption(f"✓ Verification: {ver_note}")
                     else:
-                        st.warning(f"⚠️ Evidence Status: {ver_note}")
+                        st.warning(f"⚠ Verification: {ver_note}")
 
                     quote = finding.get("exact_quotation") or finding.get("conflicting_text") or "None"
-                    st.markdown("**Flagged Policy Text:**")
                     if str(quote).strip().lower() not in ("none", "n/a", ""):
                         st.info(f'"{quote}"')
                     else:
-                        st.caption("No specific conflicting text cited.")
+                        st.caption("No verbatim policy quotation cited.")
 
-                    st.markdown("**Discrepancy Analysis:**")
-                    st.write(finding.get("discrepancy") or finding.get("reason") or "N/A")
-
-                    st.markdown("**Remediation:**")
-                    st.write(finding.get("recommended_action") or "None")
-
+                    st.write(f"**Discrepancy Analysis:** {finding.get('discrepancy') or finding.get('reason') or 'N/A'}")
+                    st.write(f"**Corrective Action:** {finding.get('recommended_action') or 'None'}")
                     if finding.get("confidence_assessment"):
                         st.caption(f"Assessment: {finding.get('confidence_assessment')}")
 
+        # Section 6: Corrective Recommendations
         st.divider()
-        st.markdown("#### Overall Remediation Prescription")
+        st.markdown("#### Corrective Recommendations")
         st.info(structured_res.get("recommended_action", "None"))
-        st.divider()
 
         dim_str = f"{active_embed_dim}-dim" if active_embed_dim else "N/A"
         st.caption(f"ENGINE: {selected_llm} | EMBEDDING: {selected_embed} ({dim_str})")
-        st.caption(f"⚖️ Legal Notice: {structured_res.get('limitations', 'Automated compliance screening; requires legal counsel review.')}")
+        st.caption(f"⚖ {structured_res.get('limitations', 'Automated screening; requires legal counsel review.')}")
 
 
-def render_retrieved_evidence_and_timings(
+def render_policy_citations_panel(
     retrieved_nodes: List[Any],
     retrieval_stats: Dict[str, Any],
     timings: Dict[str, Any],
     selected_llm: str,
-    key_suffix: str = "single",
 ):
-    """Display transparent hybrid retrieval evidence chunks and execution timings."""
+    """Section 5: Expandable Policy Citations & Hybrid Retrieval Telemetry."""
     if retrieved_nodes:
         docs_count = len(retrieval_stats.get("unique_documents_scanned", []))
-        with st.expander(f"📚 View Retrieved Policy Evidence ({len(retrieved_nodes)} chunks across {docs_count} policy docs)", expanded=False):
+        with st.expander(f"▤ Policy Citations & Retrieved Context ({len(retrieved_nodes)} chunks across {docs_count} documents)", expanded=False):
             st.caption(
                 f"Hybrid Full-Corpus Ranking (75% Semantic Cosine + 25% Regulatory Term Overlap) • "
                 f"Coverage: {retrieval_stats.get('corpus_coverage_pct', 100.0)}%"
@@ -779,33 +480,162 @@ def render_retrieved_evidence_and_timings(
                 hyb = meta.get("_hybrid_score", getattr(node, "hybrid_score", None))
                 matched = meta.get("_matched_terms", getattr(node, "matched_terms", []))
                 doc_name = meta.get("file_name", f"Chunk {i + 1}")
-                score_parts = []
+                parts = []
                 if hyb is not None:
-                    score_parts.append(f"Hybrid: {hyb:.4f}")
+                    parts.append(f"Hybrid: {hyb:.4f}")
                 if sem is not None:
-                    score_parts.append(f"Semantic: {sem:.4f}")
+                    parts.append(f"Semantic: {sem:.4f}")
                 if matched:
-                    score_parts.append(f"Matched: {', '.join(matched[:4])}")
-                score_str = f" ({' | '.join(score_parts)})" if score_parts else ""
-                st.markdown(f"**Document: {html.escape(doc_name)}**{html.escape(score_str)}:")
+                    parts.append(f"Terms: {', '.join(matched[:4])}")
+                score_str = f" ({' | '.join(parts)})" if parts else ""
+                st.markdown(f"**{html.escape(doc_name)}**{html.escape(score_str)}")
                 st.text(node.get_content())
 
-    with st.expander("⏱️ Analysis Performance Breakdown", expanded=False):
+    with st.expander("⏱ Execution Telemetry Breakdown", expanded=False):
         st.caption(
-            f"Retrieval + hybrid ranking: {timings.get('retrieval_s', 0)}s | "
+            f"Retrieval & ranking: {timings.get('retrieval_s', 0)}s | "
             f"Local LLM reasoning: {timings.get('llm_s', 0)}s | "
             f"Citation verification: {timings.get('verify_s', 0)}s | "
-            f"Total: {timings.get('total_s', 0)}s"
-        )
-        st.caption(
-            f"Model: {selected_llm} | keep_alive: {OLLAMA_KEEP_ALIVE} | "
-            f"max_tokens: {OLLAMA_MAX_TOKENS} | scope: All Indexed Chunks ({len(retrieved_nodes)} ranked)"
+            f"Total: {timings.get('total_s', 0)}s | Model: {selected_llm}"
         )
 
 
-# --- Consolidated Tab Views ---
+# --- Workspace 1: ◈ Overview Dashboard ---
 
-def render_unified_audit_tab(
+def render_overview_view():
+    """Executive Midnight Intelligence Overview backed 100% by real SQLite records."""
+    ui_theme.render_page_header(
+        kicker="AI COMPLIANCE INTELLIGENCE",
+        title="Governance & Policy Monitoring Platform",
+        subtitle="Monitor compliance. Detect risks. Verify evidence.",
+    )
+
+    # Quick Action Strip
+    qa1, qa2, qa3 = st.columns(3)
+    qa1.button("◎ Initiate Compliance Audit", type="primary", on_click=_navigate_to, args=("◎ Compliance Audit",), use_container_width=True, key="ov_btn_audit")
+    qa2.button("⇄ Launch Regulatory Drift Scan", type="secondary", on_click=_navigate_to, args=("⇄ Regulatory Drift",), use_container_width=True, key="ov_btn_drift")
+    qa3.button("▣ Reports & Certificates", type="secondary", on_click=_navigate_to, args=("▣ Reports & Certificates",), use_container_width=True, key="ov_btn_reports")
+
+    st.write("")
+    records = audit_db.get_audit_records(limit=1000)
+    health_stats = audit_db.calculate_health_score()
+    analytics = ui_theme.compute_dashboard_analytics(records, health_stats)
+
+    # 4 Enterprise KPI Cards
+    k1, k2, k3, k4 = st.columns(4)
+    with k1:
+        ui_theme.render_kpi_card(
+            symbol_title="◈ Total Audits",
+            value=analytics["total_audits"],
+            description="Persisted regulatory evaluations",
+            accent_color="#3B82F6",
+            icon_name="activity",
+        )
+    with k2:
+        ui_theme.render_kpi_card(
+            symbol_title="✓ Compliant Findings",
+            value=analytics["compliant_findings"],
+            description=f"Across {analytics['compliant_audits']} passing audit(s)",
+            accent_color="#10B981",
+            icon_name="check",
+        )
+    with k3:
+        ui_theme.render_kpi_card(
+            symbol_title="✕ Non-Compliant Findings",
+            value=analytics["non_compliant_findings"],
+            description=f"Across {analytics['non_compliant_audits']} flagged audit(s)",
+            accent_color="#EF4444",
+            icon_name="x",
+        )
+    with k4:
+        ui_theme.render_kpi_card(
+            symbol_title="⬡ High-Risk Findings",
+            value=analytics["high_risk_findings"],
+            description="Critical & high-severity conflicts",
+            accent_color="#F59E0B",
+            icon_name="risk",
+        )
+
+    st.write("")
+
+    # Compliance Health & Evidence Breakdown Section
+    score_pct = health_stats["health_score_pct"]
+    rating_lbl = health_stats["rating_label"]
+    rating_col = health_stats["rating_color"]
+
+    with st.container(border=True):
+        st.markdown(f"<div class='mi-section-title'>{ui_theme.lucide_svg('shield', '#22D3EE', 17)} Compliance Health &amp; Evidence Integrity</div>", unsafe_allow_html=True)
+        h_left, h_mid, h_right = st.columns([1.2, 1.4, 1.4])
+        with h_left:
+            st.markdown(
+                f"""
+                <div style="padding:10px 4px;">
+                    <div style="font-size:44px; font-weight:800; color:{rating_col}; line-height:1;">{score_pct}%</div>
+                    <div style="font-size:12px; font-weight:700; color:{rating_col}; margin-top:6px; letter-spacing:0.06em;">{html.escape(rating_lbl)}</div>
+                    <div style="font-size:12px; color:#94A3B8; margin-top:6px;">
+                        Evaluated: {analytics['compliant_audits'] + analytics['non_compliant_audits']} • Inconclusive: {analytics['insufficient_audits']}
+                    </div>
+                </div>
+                """,
+                unsafe_allow_html=True,
+            )
+        with h_mid:
+            st.metric("Verified Evidence", f"{analytics['verified_pct']}%", f"{analytics['verified_count']} verbatim citations")
+            st.metric("Partial Evidence", f"{analytics['partial_pct']}%", f"{analytics['partial_count']} anchor/overlap")
+        with h_right:
+            st.metric("Unverified Evidence", f"{analytics['unverified_pct']}%", f"{analytics['unverified_count']} flagged unverified")
+            st.metric("Total Findings Analysed", analytics["total_findings_analysed"])
+
+    # Risk Intelligence Section (Distribution + Trend Chart)
+    st.write("")
+    rc1, rc2 = st.columns(2, gap="medium")
+    with rc1:
+        with st.container(border=True):
+            st.markdown(f"<div class='mi-section-title'>{ui_theme.lucide_svg('risk', '#F59E0B', 17)} Risk Distribution (Critical / High / Medium / Low)</div>", unsafe_allow_html=True)
+            if analytics["total_audits"] == 0:
+                st.info("No persisted audits yet. Run your first audit in **◎ Compliance Audit**.")
+            else:
+                st.altair_chart(ui_theme.build_risk_distribution_chart(analytics["risk_counts"]), use_container_width=True)
+    with rc2:
+        with st.container(border=True):
+            st.markdown(f"<div class='mi-section-title'>{ui_theme.lucide_svg('analytics', '#3B82F6', 17)} Audit Risk &amp; Posture Trend</div>", unsafe_allow_html=True)
+            if not analytics["trend_rows"]:
+                st.info("Insufficient audit history to plot trend.")
+            else:
+                st.altair_chart(ui_theme.build_trend_chart(analytics["trend_rows"]), use_container_width=True)
+
+    # Recent Audit Activity Table + Quick Inspector
+    with st.container(border=True):
+        st.markdown(f"<div class='mi-section-title'>{ui_theme.lucide_svg('report', '#22D3EE', 17)} Recent Audit Activity</div>", unsafe_allow_html=True)
+        if not analytics["activity_rows"]:
+            st.info("No audit records recorded yet.")
+        else:
+            df_recent = pd.DataFrame(analytics["activity_rows"][:10])
+            st.dataframe(df_recent, use_container_width=True, hide_index=True)
+
+            selected_id = st.selectbox(
+                "View Audit Record Details",
+                options=[r["id"] for r in records[:15]],
+                format_func=lambda aid: next(
+                    (f"Audit #{x['id']} — {x.get('regulation_title', 'Check')[:55]} ({x['status']})" for x in records if x["id"] == aid),
+                    str(aid),
+                ),
+                key="overview_inspect_id",
+            )
+            inspected = audit_db.get_audit_by_id(selected_id)
+            if inspected:
+                st.markdown(
+                    f"**Audit #{inspected['id']}** &nbsp;|&nbsp; {_status_pill_html(inspected['status'])} &nbsp;|&nbsp; "
+                    f"{_risk_pill_html(ui_theme.classify_record_risk(inspected))} &nbsp;|&nbsp; 🕒 `{inspected['timestamp']}`",
+                    unsafe_allow_html=True,
+                )
+                st.write(f"**Summary:** {inspected.get('reason', 'N/A')}")
+                render_unified_export_bar(scope="single", audit_id=inspected["id"], key_prefix=f"ov_exp_{inspected['id']}")
+
+
+# --- Workspace 2: ◎ Compliance Audit (3-Stage Enterprise Workflow) ---
+
+def render_compliance_audit_view(
     selected_embed: str,
     selected_llm: str,
     ollama_url: str,
@@ -813,399 +643,474 @@ def render_unified_audit_tab(
     indexed_points: int,
     can_run: bool,
 ):
-    """Tab 1: Unified Compliance Audit Engine (Single Text, Multi-Clause, Single/Multi-PDF & Preset Suites)."""
-    st.markdown("<h3 class='theme-heading-h3'>⚖️ Unified Regulatory Source Input</h3>", unsafe_allow_html=True)
-    st.markdown(
-        "<p class='theme-subtext'>Audit a single statute, multi-clause text (<code>---</code>), 1 or multiple PDF/TXT files, or curated preset suites using one unified engine.</p>",
-        unsafe_allow_html=True,
+    """3-Stage Compliance Audit Workflow preserving all Single, Multi-Clause, Multi-PDF & Suite logic."""
+    ui_theme.render_page_header(
+        kicker="◎ COMPLIANCE AUDIT ENGINE",
+        title="Three-Stage Regulatory Compliance Evaluation",
+        subtitle="Full-corpus hybrid retrieval, deterministic local reasoning, and algorithmic citation verification.",
     )
 
-    col_left, col_right = st.columns([1.05, 1.0], gap="large")
     prepared_items: List[Dict[str, str]] = []
     source_summary_label = "Compliance Audit"
 
-    with col_left:
-        input_source = st.radio(
-            "Regulatory Source Mode",
-            options=[
-                "✍️ Direct Text / Multi-Clause",
-                "📄 Upload Document(s) (PDF / TXT / MD)",
-                "📚 Curated Regulatory Suites",
-            ],
-            horizontal=True,
-            key="unified_input_source_radio",
-        )
+    col_config, col_exec = st.columns([1.05, 1.0], gap="large")
 
-        if input_source == "✍️ Direct Text / Multi-Clause":
-            raw_text = st.text_area(
-                "Regulatory Text (separate multiple clauses with '---' for automatic batch evaluation)",
-                value=DEFAULT_MOCK_REGULATION,
-                height=340,
-                key="unified_raw_text",
+    with col_config:
+        # STEP 01 — DOCUMENT SELECTION
+        with st.container(border=True):
+            st.markdown("<span class='mi-step-badge'>STEP 01 — DOCUMENT SELECTION</span>", unsafe_allow_html=True)
+            input_source = st.radio(
+                "Input Source",
+                options=[
+                    "✍️ Direct Statutory Text / Clauses",
+                    "▤ Upload Regulatory Documents (PDF / TXT / MD)",
+                    "▣ Curated Compliance Benchmark Suites",
+                ],
+                key="unified_input_source_radio",
             )
-            prepared_items = prepare_regulatory_items("text", raw_text=raw_text)
-            if len(prepared_items) > 1:
-                st.caption(f"⚡ Detected **{len(prepared_items)} clauses** separated by `---` (will run as unified batch).")
-                source_summary_label = f"Multi-Clause Direct Text ({len(prepared_items)} clauses)"
-            elif len(prepared_items) == 1:
-                source_summary_label = prepared_items[0]["title"]
 
-        elif input_source == "📄 Upload Document(s) (PDF / TXT / MD)":
-            uploaded_reg_files = st.file_uploader(
-                "Upload 1, 2, or more Regulatory Documents",
+            if input_source == "✍️ Direct Statutory Text / Clauses":
+                st.caption("Supported: Plain legal text or multi-clause input separated by `---`.")
+                raw_text = st.text_area(
+                    "Regulatory Mandate Text",
+                    value=DEFAULT_MOCK_REGULATION,
+                    height=220,
+                    key="unified_raw_text",
+                )
+                prepared_items = prepare_regulatory_items("text", raw_text=raw_text)
+                if len(prepared_items) > 1:
+                    st.info(f"Detected **{len(prepared_items)} clauses** separated by `---` (Batch mode).")
+                    source_summary_label = f"Multi-Clause Text ({len(prepared_items)} clauses)"
+                elif len(prepared_items) == 1:
+                    source_summary_label = prepared_items[0]["title"]
+
+            elif input_source == "▤ Upload Regulatory Documents (PDF / TXT / MD)":
+                st.caption("Supported formats: `.pdf`, `.txt`, `.md` • Up to 2 GB • Single or multiple documents.")
+                uploaded_reg_files = st.file_uploader(
+                    "Drag and drop regulatory document(s)",
+                    type=["pdf", "txt", "md"],
+                    accept_multiple_files=True,
+                    key="unified_reg_file_uploader",
+                )
+                if not uploaded_reg_files:
+                    st.info("Upload one or more regulatory files above to inspect metadata and run analysis.")
+                else:
+                    file_meta_rows = [
+                        {"Document": uf.name, "Type": uf.name.split(".")[-1].upper(), "Size": format_file_size(getattr(uf, "size", 0))}
+                        for uf in uploaded_reg_files
+                    ]
+                    st.dataframe(pd.DataFrame(file_meta_rows), use_container_width=True, hide_index=True)
+
+                    strategy = "individual"
+                    if len(uploaded_reg_files) > 1:
+                        strategy_choice = st.radio(
+                            "Multi-Document Evaluation Strategy",
+                            options=[
+                                "Audit Each Document Separately (Batch)",
+                                "Merge & Audit All Documents Together",
+                            ],
+                            key="unified_multi_pdf_strategy",
+                        )
+                        strategy = "merge" if strategy_choice.startswith("Merge") else "individual"
+
+                    prepared_items = prepare_regulatory_items("files", uploaded_files=uploaded_reg_files, multi_file_strategy=strategy)
+                    if len(prepared_items) == 1:
+                        edited_text = st.text_area(
+                            f"Extracted Statutory Text ({prepared_items[0]['source_name']})",
+                            value=prepared_items[0]["text"],
+                            height=180,
+                            key="unified_file_preview_edit",
+                        )
+                        prepared_items[0]["text"] = edited_text
+                        source_summary_label = prepared_items[0]["title"]
+                    else:
+                        source_summary_label = f"Multi-Document Audit ({len(prepared_items)} files)"
+                        with st.expander(f"Preview Extracted Content ({len(prepared_items)} documents)", expanded=False):
+                            for idx, item in enumerate(prepared_items):
+                                st.markdown(f"**{item['source_name']}**")
+                                st.text_area(item["source_name"], value=item["text"][:1000], height=80, disabled=True, key=f"reg_prev_{idx}_{item['source_name']}")
+            else:
+                suite_choice = st.selectbox(
+                    "Select Compliance Benchmark Suite",
+                    options=list(BATCH_REGULATION_SUITES.keys()),
+                    key="unified_suite_choice",
+                )
+                prepared_items = prepare_regulatory_items("suite", suite_name=suite_choice)
+                preview_text = "\n\n---\n\n".join(f"### {it['source_name']}\n{it['text']}" for it in prepared_items)
+                st.text_area("Suite Clauses Preview", value=preview_text, height=180, disabled=True, key="unified_suite_preview")
+                source_summary_label = suite_choice
+
+        # STEP 02 — AUDIT CONFIGURATION
+        with st.container(border=True):
+            st.markdown("<span class='mi-step-badge'>STEP 02 — AUDIT CONFIGURATION</span>", unsafe_allow_html=True)
+            eval_mode = "Batch / Multi-Item Audit" if len(prepared_items) > 1 else "Individual Regulation Audit"
+            c_m1, c_m2, c_m3 = st.columns(3)
+            c_m1.metric("Execution Mode", f"{len(prepared_items)} item(s)")
+            c_m2.metric("Reasoning Model", selected_llm)
+            c_m3.metric("Corpus Scope", f"All {indexed_points} chunks")
+            st.caption(f"**Configuration:** `{eval_mode}` • Embedding: `{selected_embed}` ({active_embed_dim or 0}-dim)")
+
+    with col_exec:
+        # STEP 03 — ANALYSIS & EXECUTION RESULTS
+        with st.container(border=True):
+            st.markdown("<span class='mi-step-badge'>STEP 03 — ANALYSIS</span>", unsafe_allow_html=True)
+            action_label = (
+                f"◎ Initiate Batch Compliance Audit ({len(prepared_items)} items)"
+                if len(prepared_items) > 1
+                else "◎ Initiate Compliance Audit"
+            )
+            run_btn = st.button(action_label, type="primary" if can_run else "secondary", disabled=not can_run, key="btn_unified_run", use_container_width=True)
+
+            if run_btn:
+                if not prepared_items:
+                    st.error("No valid regulatory text or readable document supplied in Step 01.")
+                else:
+                    try:
+                        index = get_compliance_index(selected_embed, COLLECTION_NAME)
+                        llm = get_ollama_llm(selected_llm, ollama_url)
+                        if len(prepared_items) == 1:
+                            with st.spinner(f"Executing full-corpus hybrid retrieval & local audit ({selected_llm})..."):
+                                res = ComplianceAuditEngine.run_single_audit(
+                                    regulation_text=prepared_items[0]["text"],
+                                    regulation_title=prepared_items[0]["title"],
+                                    index=index,
+                                    llm=llm,
+                                    total_indexed_points=indexed_points,
+                                    selected_llm=selected_llm,
+                                    selected_embed=selected_embed,
+                                    active_embed_dim=active_embed_dim,
+                                    save_to_db=True,
+                                )
+                            st.session_state["last_audit_view"] = {
+                                "mode": "single",
+                                "res": res,
+                                "selected_llm": selected_llm,
+                                "selected_embed": selected_embed,
+                                "active_embed_dim": active_embed_dim,
+                            }
+                            st.toast(f"Audit saved (#{res['audit_id']})", icon="✓")
+                        else:
+                            progress_bar = st.progress(0.0, text="Initializing batch audit pipeline...")
+                            batch_out = ComplianceAuditEngine.run_batch_audit(
+                                items=prepared_items,
+                                index=index,
+                                llm=llm,
+                                total_indexed_points=indexed_points,
+                                selected_llm=selected_llm,
+                                selected_embed=selected_embed,
+                                active_embed_dim=active_embed_dim,
+                                progress_callback=lambda s, t, ttl: progress_bar.progress(s / t, text=f"Auditing ({s}/{t}): {ttl}..."),
+                                save_to_db=True,
+                            )
+                            progress_bar.progress(1.0, text="✓ Batch compliance evaluation completed.")
+                            st.session_state["last_audit_view"] = {
+                                "mode": "batch",
+                                "batch_out": batch_out,
+                                "source_summary_label": source_summary_label,
+                            }
+                    except Exception as err:
+                        st.error(f"Compliance engine error: {err}")
+
+        # Render Persisted Audit Results cleanly across download reruns
+        persisted = st.session_state.get("last_audit_view")
+        if not persisted:
+            st.info("Configure document selection and initiate an audit to review structured findings, verified citations, and exportable certificates.")
+        elif persisted["mode"] == "single":
+            res = persisted["res"]
+            if "raw_output" in res["structured_res"]:
+                st.warning("⚠ AI response required recovery parsing. Review executive summary carefully.")
+            render_compliance_report(
+                structured_res=res["structured_res"],
+                verified_findings=res["verified_findings"],
+                selected_llm=persisted["selected_llm"],
+                selected_embed=persisted["selected_embed"],
+                active_embed_dim=persisted["active_embed_dim"],
+                evidence_summary=res["evidence_summary"],
+                audit_id=res["audit_id"],
+            )
+            render_policy_citations_panel(
+                retrieved_nodes=res["retrieved_nodes"],
+                retrieval_stats=res["retrieval_stats"],
+                timings=res["timings"],
+                selected_llm=persisted["selected_llm"],
+            )
+            if res.get("audit_id"):
+                st.markdown("#### ↗ Export Report & Certificate")
+                render_unified_export_bar(scope="single", audit_id=res["audit_id"], key_prefix=f"single_exp_{res['audit_id']}")
+        elif persisted["mode"] == "batch":
+            batch_out = persisted["batch_out"]
+            lbl = persisted["source_summary_label"]
+            score = batch_out["batch_score_pct"]
+            with st.container(border=True):
+                st.markdown(f"### ▣ Batch Compliance Summary • `{html.escape(lbl)}`")
+                b1, b2, b3, b4 = st.columns(4)
+                b1.metric("Batch Score", f"{score}%")
+                b2.metric("Compliant", batch_out["compliant_count"])
+                b3.metric("Non-Compliant", batch_out["non_compliant_count"])
+                b4.metric("Evidence Trust", f"{batch_out['evidence_summary']['evidence_confidence_pct']}%")
+                st.caption(f"Evaluated {batch_out['total_count']} item(s) in {batch_out['total_latency_s']}s")
+                render_unified_export_bar(
+                    scope="batch",
+                    audit_ids=batch_out["audit_ids"],
+                    report_title=f"Batch Compliance Report - {lbl}",
+                    key_prefix=f"batch_exp_{'_'.join(map(str, batch_out['audit_ids']))}",
+                )
+
+            for item_res in batch_out["results"]:
+                st_val = item_res["status"]
+                lat = item_res["timings"]["total_s"]
+                with st.expander(f"{item_res['regulation_title']} — {st_val} ({lat}s)", expanded=(st_val == "NON_COMPLIANT")):
+                    st.markdown(
+                        f"{_status_pill_html(st_val)} &nbsp;|&nbsp; Audit **#{item_res['audit_id']}** &nbsp;|&nbsp; "
+                        f"Evidence Confidence: **{item_res['evidence_summary']['evidence_confidence_pct']}%**",
+                        unsafe_allow_html=True,
+                    )
+                    st.write(item_res["structured_res"].get("reason", ""))
+                    if item_res["structured_res"].get("recommended_action"):
+                        st.info(f"Remediation: {item_res['structured_res']['recommended_action']}")
+                    for f in item_res["verified_findings"]:
+                        icon = "✓" if f.get("is_verified", True) else "⚠"
+                        st.caption(f"{icon} [{f.get('source_document')}] {f.get('discrepancy')}")
+
+
+# --- Workspace 3: ▤ Policy Library ---
+
+def render_policy_library_view(
+    selected_embed: str,
+    selected_llm: str,
+    ollama_url: str,
+    ollama_reachable: bool,
+    embed_err: Optional[str],
+    indexed_points: int,
+    vector_dim: Optional[int],
+    index_meta: Optional[dict],
+):
+    """Enterprise Policy Library: 2 GB ingestion, document inventory, preview, deletion & index rebuild."""
+    ui_theme.render_page_header(
+        kicker="▤ POLICY LIBRARY",
+        title="Internal Policy Corpus & Vector Indexing",
+        subtitle="Stage PDF, TXT, and Markdown policies (up to 2 GB), inspect text extractions, and manage Qdrant vectors.",
+    )
+
+    policy_files = [f for f in sorted(os.listdir(POLICIES_DIR)) if os.path.isfile(os.path.join(POLICIES_DIR, f))]
+    indexed_docs = set(index_meta.get("documents", [])) if index_meta else set()
+
+    c1, c2, c3, c4 = st.columns(4)
+    c1.metric("Policy Files", len(policy_files))
+    c2.metric("Indexed Documents", len(indexed_docs))
+    c3.metric("Qdrant Vector Points", indexed_points)
+    c4.metric("Vector Dimension", f"{vector_dim or 384}-dim")
+
+    st.write("")
+    u_col, act_col = st.columns([1.4, 1.0], gap="medium")
+    with u_col:
+        with st.container(border=True):
+            st.markdown("<div class='mi-section-title'>Upload Policy Documents (.pdf, .txt, .md • Max 2 GB)</div>", unsafe_allow_html=True)
+            uploaded_files = st.file_uploader(
+                "Drop internal policy files here",
                 type=["pdf", "txt", "md"],
                 accept_multiple_files=True,
-                key="unified_reg_file_uploader",
-                help="Upload single or multiple distinct PDFs/TXT files to evaluate against your indexed policies.",
+                key="policy_library_uploader",
             )
-            if not uploaded_reg_files:
-                st.info("👆 Upload one or more regulatory PDF, TXT, or MD documents above.")
-            else:
-                strategy = "individual"
-                if len(uploaded_reg_files) > 1:
-                    st.success(f"✓ Ready with **{len(uploaded_reg_files)}** uploaded documents.")
-                    strategy_choice = st.radio(
-                        "Multi-Document Strategy",
-                        options=[
-                            "Audit Each Document Separately (Recommended Batch)",
-                            "Merge & Audit All Documents in One Pass",
-                        ],
-                        key="unified_multi_pdf_strategy",
-                    )
-                    strategy = "merge" if strategy_choice.startswith("Merge") else "individual"
+            processed_uploads = st.session_state.setdefault("processed_policy_uploads", set())
+            if uploaded_files:
+                saved_count = 0
+                policies_abs = os.path.abspath(POLICIES_DIR)
+                for uploaded_file in uploaded_files:
+                    clean_name = sanitize_filename(uploaded_file.name)
+                    f_size = getattr(uploaded_file, "size", 0)
+                    upload_sig = f"{getattr(uploaded_file, 'file_id', clean_name)}:{f_size}"
+                    if upload_sig in processed_uploads:
+                        continue
+                    if f_size == 0:
+                        st.warning(f"Skipped empty file: `{clean_name}`")
+                        processed_uploads.add(upload_sig)
+                        continue
+                    target_path = os.path.abspath(os.path.join(POLICIES_DIR, clean_name))
+                    if not target_path.startswith(policies_abs):
+                        st.error(f"Invalid path detected: {clean_name}")
+                        continue
+                    overwriting = os.path.exists(target_path)
+                    uploaded_file.seek(0)
+                    with open(target_path, "wb") as f:
+                        while chunk := uploaded_file.read(8 * 1024 * 1024):
+                            f.write(chunk)
+                    processed_uploads.add(upload_sig)
+                    saved_count += 1
+                    if overwriting:
+                        st.info(f"Updated existing policy: `{clean_name}`")
+                if saved_count > 0:
+                    st.success(f"✓ Staged {saved_count} file(s). Click **Rebuild Vector Index** to index.")
 
-                prepared_items = prepare_regulatory_items(
-                    "files",
-                    uploaded_files=uploaded_reg_files,
-                    multi_file_strategy=strategy,
-                )
-                if len(prepared_items) == 1:
-                    edited_text = st.text_area(
-                        f"Extracted Content ({prepared_items[0]['source_name']}) — Editable",
-                        value=prepared_items[0]["text"],
-                        height=250,
-                        key="unified_file_preview_edit",
-                    )
-                    prepared_items[0]["text"] = edited_text
-                    source_summary_label = prepared_items[0]["title"]
+    with act_col:
+        with st.container(border=True):
+            st.markdown("<div class='mi-section-title'>Vector Index Orchestration</div>", unsafe_allow_html=True)
+            st.caption(f"Chunking: `512 tokens / 64 overlap` • Model: `{selected_embed}`")
+            if st.button("⟳ Rebuild Vector Index", type="primary", use_container_width=True, key="btn_rebuild_index_lib"):
+                if not ollama_reachable:
+                    st.error("Ollama service is unavailable. Start Ollama before indexing.")
+                elif embed_err is not None:
+                    st.error(f"Embedding initialization failed: {embed_err}")
                 else:
-                    source_summary_label = f"Multi-Document Audit ({len(prepared_items)} files)"
-                    with st.expander(f"👁️ Preview Extracted Texts ({len(prepared_items)} files)", expanded=False):
-                        for idx, item in enumerate(prepared_items):
-                            st.markdown(f"**{item['source_name']}**")
-                            st.text_area(item["source_name"], value=item["text"][:1000], height=90, disabled=True, key=f"reg_prev_{idx}_{item['source_name']}")
-        else:
-            suite_choice = st.selectbox(
-                "Select Curated Regulatory Suite",
-                options=list(BATCH_REGULATION_SUITES.keys()),
-                key="unified_suite_choice",
-            )
-            prepared_items = prepare_regulatory_items("suite", suite_name=suite_choice)
-            preview_text = "\n\n---\n\n".join(f"### {it['source_name']}\n{it['text']}" for it in prepared_items)
-            st.caption(f"Loaded **{len(prepared_items)}** clauses in `{suite_choice}`:")
-            st.text_area("Suite Clauses Preview", value=preview_text, height=250, disabled=True, key="unified_suite_preview")
-            source_summary_label = suite_choice
+                    with st.spinner("Chunking policies & updating Qdrant vector index..."):
+                        try:
+                            num_chunks, indexed_names = run_ingestion(selected_embed, selected_llm, ollama_url)
+                            st.success(f"✓ Indexed {num_chunks} chunks across {len(indexed_names)} policy documents.")
+                            get_compliance_query_engine.clear()
+                            get_compliance_index.clear()
+                            check_qdrant_status.clear()
+                            st.rerun()
+                        except Exception as err:
+                            st.error(f"Ingestion failed: {err}")
 
-    with col_right:
-        st.markdown("<h3 class='theme-heading-h3'>🔍 Audit Orchestration & Output</h3>", unsafe_allow_html=True)
-        st.markdown("<p class='theme-subtext'>Full-corpus hybrid retrieval + deterministic local verification:</p>", unsafe_allow_html=True)
+    st.markdown("#### Managed Policy Corpus")
+    if not policy_files:
+        st.info("No policy files found in `./policies`.")
+    else:
+        for filename in policy_files:
+            fp = os.path.join(POLICIES_DIR, filename)
+            f_size_str = format_file_size(os.path.getsize(fp))
+            is_indexed = filename in indexed_docs
+            pill = '<span class="mi-pill mi-pill-ok">✓ INDEXED</span>' if is_indexed else '<span class="mi-pill mi-pill-warn">⚠ STAGED</span>'
+            with st.expander(f"▤ {filename} ({f_size_str})", expanded=False):
+                st.markdown(f"**Index State:** {pill} &nbsp;|&nbsp; **Size:** `{f_size_str}`", unsafe_allow_html=True)
+                preview_text = extract_text_from_file(fp)[:2000]
+                st.text_area("Extracted Policy Preview", value=preview_text, height=130, disabled=True, key=f"prev_{filename}")
 
-        action_label = (
-            f"⚡ Run Unified Batch Audit ({len(prepared_items)} items)"
-            if len(prepared_items) > 1
-            else "Run Compliance Analysis"
-        )
-        run_btn = st.button(action_label, type="primary" if can_run else "secondary", disabled=not can_run, key="btn_unified_run")
-        st.markdown("<hr class='theme-divider'>", unsafe_allow_html=True)
-
-        if run_btn:
-            if not prepared_items:
-                st.error("Please enter regulatory text or upload at least one readable document.")
-                return
-
-            try:
-                index = get_compliance_index(selected_embed, COLLECTION_NAME)
-                llm = get_ollama_llm(selected_llm, ollama_url)
-
-                if len(prepared_items) == 1:
-                    with st.spinner(f"Running hybrid policy retrieval & analysis ({selected_llm})..."):
-                        res = ComplianceAuditEngine.run_single_audit(
-                            regulation_text=prepared_items[0]["text"],
-                            regulation_title=prepared_items[0]["title"],
-                            index=index,
-                            llm=llm,
-                            total_indexed_points=indexed_points,
-                            selected_llm=selected_llm,
-                            selected_embed=selected_embed,
-                            active_embed_dim=active_embed_dim,
-                            save_to_db=True,
-                        )
-                    st.session_state["last_audit_view"] = {
-                        "mode": "single",
-                        "res": res,
-                        "selected_llm": selected_llm,
-                        "selected_embed": selected_embed,
-                        "active_embed_dim": active_embed_dim,
-                    }
-                    st.toast(f"Audit recorded in history (#{res['audit_id']})", icon="💾")
-                else:
-                    progress_bar = st.progress(0.0, text="Initializing unified batch audit...")
-
-                    def _on_progress(step: int, total: int, title: str):
-                        progress_bar.progress(step / total, text=f"Evaluating ({step}/{total}): {title}...")
-
-                    batch_out = ComplianceAuditEngine.run_batch_audit(
-                        items=prepared_items,
-                        index=index,
-                        llm=llm,
-                        total_indexed_points=indexed_points,
-                        selected_llm=selected_llm,
-                        selected_embed=selected_embed,
-                        active_embed_dim=active_embed_dim,
-                        progress_callback=_on_progress,
-                        save_to_db=True,
-                    )
-                    progress_bar.progress(1.0, text="✓ Unified batch audit completed!")
-                    st.session_state["last_audit_view"] = {
-                        "mode": "batch",
-                        "batch_out": batch_out,
-                        "source_summary_label": source_summary_label,
-                    }
-            except Exception as err:
-                st.error(f"Compliance engine error: {err}")
-
-        # Render persisted audit output across Streamlit download reruns
-        persisted = st.session_state.get("last_audit_view")
-        if persisted:
-            if persisted["mode"] == "single":
-                res = persisted["res"]
-                if "raw_output" in res["structured_res"]:
-                    st.warning("AI output required recovery parsing. Review raw summary carefully.")
-                render_compliance_report(
-                    structured_res=res["structured_res"],
-                    verified_findings=res["verified_findings"],
-                    selected_llm=persisted["selected_llm"],
-                    selected_embed=persisted["selected_embed"],
-                    active_embed_dim=persisted["active_embed_dim"],
-                    evidence_summary=res["evidence_summary"],
-                    audit_id=res["audit_id"],
-                )
-                render_retrieved_evidence_and_timings(
-                    retrieved_nodes=res["retrieved_nodes"],
-                    retrieval_stats=res["retrieval_stats"],
-                    timings=res["timings"],
-                    selected_llm=persisted["selected_llm"],
-                    key_suffix="single",
-                )
-                if res.get("audit_id"):
-                    st.markdown("#### 📤 Export Audit Certificate & Reports")
-                    render_unified_export_bar(
-                        scope="single",
-                        audit_id=res["audit_id"],
-                        key_prefix=f"single_exp_{res['audit_id']}",
-                    )
-            elif persisted["mode"] == "batch":
-                batch_out = persisted["batch_out"]
-                lbl = persisted["source_summary_label"]
-                score = batch_out["batch_score_pct"]
-                score_color = "#10b981" if score >= 80 else ("#f59e0b" if score >= 50 else "#ef4444")
-                with st.container(border=True):
-                    st.markdown(f"### 📋 Batch Compliance Summary &bull; `{html.escape(lbl)}`")
-                    st.markdown(
-                        f"**Evaluated:** {batch_out['total_count']} &nbsp;|&nbsp; "
-                        f"✅ Compliant: **{batch_out['compliant_count']}** &nbsp;|&nbsp; "
-                        f"🚨 Violations: **{batch_out['non_compliant_count']}** &nbsp;|&nbsp; "
-                        f"🛡️ Citation Confidence: **{batch_out['evidence_summary']['evidence_confidence_pct']}%** &nbsp;|&nbsp; "
-                        f"⏱️ **{batch_out['total_latency_s']}s**"
-                    )
-                    st.markdown(f"<h2 style='color:{score_color}; margin: 6px 0;'>Batch Compliance Score: {score}%</h2>", unsafe_allow_html=True)
-
-                    st.markdown("**Export Exact Batch Report:**")
-                    render_unified_export_bar(
-                        scope="batch",
-                        audit_ids=batch_out["audit_ids"],
-                        report_title=f"Batch Compliance Report - {lbl}",
-                        key_prefix=f"batch_exp_{'_'.join(map(str, batch_out['audit_ids']))}",
-                    )
-
-                st.markdown("#### Item-by-Item Verified Results")
-                for item_res in batch_out["results"]:
-                    st_val = item_res["status"]
-                    badge_col = "#10b981" if st_val == "COMPLIANT" else ("#ef4444" if st_val == "NON_COMPLIANT" else "#f59e0b")
-                    lat = item_res["timings"]["total_s"]
-                    with st.expander(f"{item_res['regulation_title']} — {st_val} ({lat}s)", expanded=(st_val == "NON_COMPLIANT")):
-                        st.markdown(
-                            f"**Verdict:** <span style='color:{badge_col}; font-weight:700;'>{st_val}</span> (Audit #{item_res['audit_id']}) &nbsp;|&nbsp; "
-                            f"**Evidence Confidence:** {item_res['evidence_summary']['evidence_confidence_pct']}%",
-                            unsafe_allow_html=True,
-                        )
-                        st.write(item_res["structured_res"].get("reason", ""))
-                        if item_res["structured_res"].get("recommended_action"):
-                            st.markdown(f"**Remediation:** `{item_res['structured_res']['recommended_action']}`")
-                        for f in item_res["verified_findings"]:
-                            icon = "✓" if f.get("is_verified", True) else "⚠️"
-                            st.caption(f"{icon} [{f.get('source_document')}] {f.get('discrepancy')}")
+                c_chk, c_del = st.columns([1.5, 1])
+                with c_chk:
+                    confirm_del = st.checkbox("Confirm document removal", key=f"chk_del_{filename}")
+                with c_del:
+                    if st.button("✕ Delete Policy", key=f"btn_del_{filename}", disabled=not confirm_del, use_container_width=True):
+                        try:
+                            os.remove(fp)
+                            get_compliance_query_engine.clear()
+                            get_compliance_index.clear()
+                            check_qdrant_status.clear()
+                            st.toast(f"Deleted {filename}", icon="✓")
+                            st.rerun()
+                        except Exception as del_err:
+                            st.error(f"Delete failed: {del_err}")
 
 
-def render_intelligence_dashboard_tab():
-    """Tab 2: Consolidated Compliance Intelligence Dashboard (Health Score + Risk Matrix + Audit Ledger + Unified Exports)."""
-    st.markdown("<h2 class='theme-heading-h2'>📊 Compliance Intelligence Dashboard</h2>", unsafe_allow_html=True)
-    st.markdown("<p class='theme-subtext'>Unified executive posture score, high-risk internal policy matrix, audit trajectory, and searchable ledger.</p>", unsafe_allow_html=True)
+# --- Workspace 4: ⌘ Intelligence & Analytics ---
 
+def render_analytics_view():
+    """Enterprise Compliance Analytics, High-Risk Matrix, Evidence Quality & Searchable Audit Ledger."""
+    ui_theme.render_page_header(
+        kicker="⌘ INTELLIGENCE & ANALYTICS",
+        title="Audit History, Risk Matrix & Evidence Analytics",
+        subtitle="Inspect longitudinal compliance trends, high-conflict policy sources, evidence quality, and filterable audit logs.",
+    )
+
+    all_records = audit_db.get_audit_records(limit=1000)
     stats = audit_db.calculate_health_score()
-    score_pct = stats["health_score_pct"]
-    rating_color = stats["rating_color"]
-    rating_label = stats["rating_label"]
+    analytics = ui_theme.compute_dashboard_analytics(all_records, stats)
 
-    # 1. Health Score Hero Banner
-    with st.container(border=True):
-        sc_col1, sc_col2 = st.columns([1.4, 2.6])
-        with sc_col1:
-            st.markdown(
-                f"""
-                <div style='text-align: center; padding: 18px;'>
-                    <div style='font-size: 56px; font-weight: 800; color: {rating_color}; line-height: 1;'>{score_pct}%</div>
-                    <div style='font-size: 13px; font-weight: 700; color: {rating_color}; letter-spacing: 0.08em; margin-top: 8px;'>{rating_label}</div>
-                    <p style='color: var(--text-muted); font-size: 12px; margin-top: 8px;'>Based on {stats['total_audits']} persisted audits</p>
-                </div>
-                """,
-                unsafe_allow_html=True,
-            )
-        with sc_col2:
-            if score_pct >= 90:
-                st.success("🟢 **Strong Compliance Posture**: Internal policies align closely with statutory mandates.")
-            elif score_pct >= 75:
-                st.info("🔵 **Acceptable Alignment**: Majority of rules conform; targeted updates recommended.")
-            elif score_pct >= 50:
-                st.warning("🟡 **Elevated Drift Warning**: Multiple policy guidelines conflict with active regulations.")
+    # Top Charts Grid
+    ch1, ch2, ch3 = st.columns(3, gap="medium")
+    with ch1:
+        with st.container(border=True):
+            st.markdown("<div class='mi-section-title'>⬡ Risk Distribution</div>", unsafe_allow_html=True)
+            if analytics["total_audits"]:
+                st.altair_chart(ui_theme.build_risk_distribution_chart(analytics["risk_counts"]), use_container_width=True)
             else:
-                st.error("🔴 **Critical Legal Exposure**: Severe compliance vulnerabilities require immediate policy revision.")
+                st.info("No audit records.")
+    with ch2:
+        with st.container(border=True):
+            st.markdown("<div class='mi-section-title'>✓ Evidence Quality Breakdown</div>", unsafe_allow_html=True)
+            if analytics["total_findings_analysed"]:
+                st.altair_chart(ui_theme.build_evidence_quality_chart(analytics), use_container_width=True)
+            else:
+                st.info("No citations analysed yet.")
+    with ch3:
+        with st.container(border=True):
+            st.markdown("<div class='mi-section-title'>⌘ Historical Posture Trend</div>", unsafe_allow_html=True)
+            if analytics["trend_rows"]:
+                st.altair_chart(ui_theme.build_trend_chart(analytics["trend_rows"]), use_container_width=True)
+            else:
+                st.info("No trend points yet.")
 
-            k1, k2, k3, k4, k5 = st.columns(5)
-            k1.metric("Audits", stats["total_audits"])
-            k2.metric("Compliant", stats["compliant_count"])
-            k3.metric("Violations", stats["non_compliant_count"])
-            k4.metric("Inconclusive", stats["insufficient_count"])
-            k5.metric("Citation Trust", f"{stats.get('evidence_verification_rate_pct', 100.0)}%")
-
-    # 2. Risk Matrix & Trend Trajectory
-    r_col1, r_col2 = st.columns([1, 1], gap="large")
-    with r_col1:
-        st.markdown("<h3 class='theme-heading-h3'>🚨 High-Risk Policy Vulnerability Matrix</h3>", unsafe_allow_html=True)
+    # High-Risk Internal Policies Table
+    with st.container(border=True):
+        st.markdown("<div class='mi-section-title'>⚠ High-Risk Internal Policy Matrix</div>", unsafe_allow_html=True)
         high_risk = stats.get("high_risk_policies", [])
         if not high_risk:
             st.success("✓ No internal policy files currently flagged with compliance conflicts.")
         else:
-            for item in high_risk:
-                with st.container(border=True):
-                    st.markdown(f"**📄 `{item['policy']}`**")
-                    st.markdown(
-                        f"<span style='color:#ef4444; font-weight:700;'>{item['conflicts']} Conflict(s) ({item.get('risk_share_pct', 0)}% share)</span>",
-                        unsafe_allow_html=True,
-                    )
-                    st.caption("Priority: Amend policy clauses to eliminate statutory drift.")
+            hr_df = pd.DataFrame([
+                {"Policy Document": p["policy"], "Conflicts Flagged": p["conflicts"], "Conflict Share (%)": f"{p.get('risk_share_pct', 0)}%"}
+                for p in high_risk
+            ])
+            st.dataframe(hr_df, use_container_width=True, hide_index=True)
 
-    with r_col2:
-        st.markdown("<h3 class='theme-heading-h3'>📈 Audit Trajectory Stream</h3>", unsafe_allow_html=True)
-        trend = stats.get("recent_trend", [])
-        if not trend:
-            st.info("Run an audit to establish compliance trajectory.")
-        else:
-            trend_badges = []
-            for st_item in trend:
-                if st_item == "COMPLIANT":
-                    trend_badges.append("<span style='background:rgba(16,185,129,0.2); color:#10b981; padding:4px 8px; border-radius:6px; font-size:11px; font-weight:700; margin:2px;'>PASS</span>")
-                elif st_item == "NON_COMPLIANT":
-                    trend_badges.append("<span style='background:rgba(239,68,68,0.2); color:#ef4444; padding:4px 8px; border-radius:6px; font-size:11px; font-weight:700; margin:2px;'>FAIL</span>")
-                else:
-                    trend_badges.append("<span style='background:rgba(245,158,11,0.2); color:#f59e0b; padding:4px 8px; border-radius:6px; font-size:11px; font-weight:700; margin:2px;'>INSUFF</span>")
-
-            st.markdown(f"<div style='display:flex; flex-wrap:wrap; gap:6px; margin-bottom:15px;'>{' '.join(trend_badges)}</div>", unsafe_allow_html=True)
-            pass_rate = round((stats["compliant_count"] / max(stats["total_audits"], 1)) * 100, 1)
-            st.progress(pass_rate / 100.0, text=f"Cumulative Pass Rate: {pass_rate}%")
-
-    st.markdown("<hr class='theme-divider'>", unsafe_allow_html=True)
-
-    # 3. Searchable Audit History Ledger & Unified Filtered Exports
-    st.markdown("<h3 class='theme-heading-h3'>📜 Audit History Ledger &amp; Unified Exports</h3>", unsafe_allow_html=True)
+    # Searchable Audit Ledger
+    st.markdown("#### Audit History Explorer")
     f_col1, f_col2 = st.columns([1.2, 2.2])
     with f_col1:
         status_choice = st.selectbox(
-            "Filter Verdict",
+            "Filter by Verdict",
             options=["ALL", "NON_COMPLIANT", "COMPLIANT", "INSUFFICIENT_EVIDENCE"],
             key="hist_filter_status",
         )
     with f_col2:
         search_query = st.text_input(
             "Search Audits",
-            placeholder="Search regulation titles, summaries, remediation...",
+            placeholder="Filter by regulation title, summary, or remediation...",
             key="hist_search_query",
         )
 
     records = audit_db.get_audit_records(status_filter=status_choice, search_query=search_query, limit=100)
-
-    if records:
-        st.caption(f"Export filtered view (**{len(records)}** record(s)):")
-        render_unified_export_bar(
-            scope="history",
-            records=records,
-            report_title=f"Filtered Audit Report (Status: {status_choice})",
-            key_prefix="hist_exp",
-        )
-        st.write("")
-    else:
-        st.info("No audit records found matching the current filter criteria.")
+    if not records:
+        st.info("No audit records match the selected filters.")
         return
+
+    st.caption(f"Showing **{len(records)}** matching record(s):")
+    render_unified_export_bar(scope="history", records=records, report_title=f"Filtered Audit Report ({status_choice})", key_prefix="hist_exp")
+    st.write("")
 
     for rec in records:
         status = rec.get("status", "INSUFFICIENT_EVIDENCE")
-        badge_class = "badge-compliant" if status == "COMPLIANT" else ("badge-non-compliant" if status == "NON_COMPLIANT" else "badge-insufficient")
-        badge_symbol = "✅ COMPLIANT" if status == "COMPLIANT" else ("🚨 NON-COMPLIANT" if status == "NON_COMPLIANT" else "⚠️ INSUFFICIENT EVIDENCE")
-
+        risk_lbl = ui_theme.classify_record_risk(rec)
         with st.container(border=True):
-            hdr_left, hdr_right = st.columns([3, 1])
+            hdr_left, hdr_right = st.columns([3.2, 1])
             with hdr_left:
                 st.markdown(
-                    f"**Audit #{rec['id']}** &nbsp;|&nbsp; 🕒 `{rec['timestamp']}` &nbsp;|&nbsp; <span class='{badge_class}'>{badge_symbol}</span>",
+                    f"**Audit #{rec['id']}** &nbsp;|&nbsp; `{rec['timestamp']}` &nbsp;|&nbsp; "
+                    f"{_status_pill_html(status)} &nbsp; {_risk_pill_html(risk_lbl)}",
                     unsafe_allow_html=True,
                 )
-                st.markdown(f"#### {html.escape(rec.get('regulation_title') or 'Regulatory Check')}")
+                st.markdown(f"**{html.escape(rec.get('regulation_title') or 'Regulatory Check')}**")
             with hdr_right:
-                st.caption(f"🤖 `{rec.get('model_used', 'N/A')}`")
-                st.caption(f"⚡ `{rec.get('execution_time_seconds', 0.0)}s`")
+                st.caption(f"Model: `{rec.get('model_used', 'N/A')}`")
+                st.caption(f"Latency: `{rec.get('execution_time_seconds', 0.0)}s`")
 
-            st.markdown(f"**Executive Summary:** {html.escape(rec.get('reason', 'N/A'))}")
+            st.write(rec.get("reason", "N/A"))
             if rec.get("recommended_action"):
-                st.markdown(f"**Action Required:** `{rec.get('recommended_action')}`")
+                st.caption(f"Remediation: {rec.get('recommended_action')}")
 
-            with st.expander("🔍 View Evaluated Regulation & Verified Citations", expanded=False):
+            with st.expander("Inspect Evaluated Mandate & Verified Citations", expanded=False):
                 st.text(rec.get("regulation_text", ""))
                 for idx, f in enumerate(rec.get("findings", [])):
-                    prov = f.get("regulatory_provision", "Provision")
-                    src = f.get("source_document", "Context")
-                    ver_tag = "✓" if f.get("is_verified", True) else "⚠️ UNVERIFIED"
-                    st.markdown(f"- **Finding #{idx+1} ({prov})** `[{src}]` {ver_tag}")
+                    ver_tag = "✓ VERIFIED" if f.get("is_verified", True) else "⚠ UNVERIFIED"
+                    st.markdown(f"- **Finding #{idx+1} ({f.get('regulatory_provision', 'Provision')})** `[{f.get('source_document', 'Context')}]` — `{ver_tag}`")
                     if f.get("exact_quotation") and f.get("exact_quotation") != "None":
                         st.caption(f'Policy Quote: "{f.get("exact_quotation")}"')
                     st.write(f"Explanation: {f.get('discrepancy', 'N/A')}")
 
-                sources = rec.get("policy_sources", [])
-                if sources:
-                    st.markdown(f"**Policy Documents Referenced:** {', '.join(f'`{s}`' for s in sources)}")
-
-            c_pdf, c_del = st.columns([2.5, 1])
+            c_pdf, c_del = st.columns([2.8, 1])
             with c_pdf:
                 eligible, inelig_msg = audit_db.is_certificate_eligible(rec)
                 if not eligible:
                     st.button(
-                        "🚫 Certificate Unavailable (Incomplete / Failed Audit)",
+                        "⚠ Certificate Unavailable (Incomplete Audit)",
                         disabled=True,
                         key=f"dl_pdf_disabled_{rec['id']}",
                         help=inelig_msg,
                         use_container_width=True,
                     )
                 else:
-                    btn_lbl = "📄 Download PDF Certificate" if status == "COMPLIANT" else "📄 Download Discrepancy Report (PDF)"
+                    btn_lbl = "▣ Download PDF Certificate" if status == "COMPLIANT" else "▣ Download Discrepancy Report (PDF)"
                     try:
                         single_pdf = audit_db.generate_report(export_format="pdf", scope="single", audit_id=rec["id"])
                         st.download_button(
@@ -1217,24 +1122,25 @@ def render_intelligence_dashboard_tab():
                             use_container_width=True,
                         )
                     except Exception as err:
-                        st.error(f"PDF generation failed for Audit #{rec['id']}: {err}")
+                        st.error(f"PDF export failed for Audit #{rec['id']}: {err}")
             with c_del:
-                if st.button("🗑️ Delete", key=f"del_rec_{rec['id']}", use_container_width=True):
+                if st.button("✕ Delete", key=f"del_rec_{rec['id']}", use_container_width=True):
                     audit_db.delete_audit_record(rec["id"])
-                    st.toast(f"Deleted audit record #{rec['id']}", icon="🗑️")
+                    st.toast(f"Deleted Audit #{rec['id']}", icon="✓")
                     st.rerun()
 
-    st.markdown("<hr class='theme-divider'>", unsafe_allow_html=True)
-    with st.expander("⚠️ Database Maintenance (Purge History)", expanded=False):
-        st.warning("This permanently deletes all saved audit records from `audit_history.db`.")
-        confirm_purge = st.checkbox("I confirm I want to wipe all audit records.", key="confirm_purge_audits")
-        if st.button("Clear All History", type="secondary", disabled=not confirm_purge):
+    with st.expander("⚙ Database Maintenance (Purge History)", expanded=False):
+        st.warning("This permanently removes all saved records from `audit_history.db`.")
+        confirm_purge = st.checkbox("I confirm wiping all saved audit history.", key="confirm_purge_audits")
+        if st.button("Purge All Records", type="secondary", disabled=not confirm_purge):
             count = audit_db.clear_all_audits()
-            st.success(f"Cleared {count} audit records.")
+            st.success(f"Purged {count} record(s).")
             st.rerun()
 
 
-def render_drift_monitor_tab(
+# --- Workspace 5: ⇄ Regulatory Drift ---
+
+def render_drift_view(
     selected_embed: str,
     selected_llm: str,
     ollama_url: str,
@@ -1242,35 +1148,52 @@ def render_drift_monitor_tab(
     indexed_points: int,
     can_run: bool,
 ):
-    """Tab 3: Regulatory Change & Policy Drift Analysis (Benchmarks + Full-Corpus Drift Sweep)."""
-    st.markdown("<h2 class='theme-heading-h2'>🚨 Regulatory Change &amp; Policy Drift Analysis</h2>", unsafe_allow_html=True)
-    st.markdown(
-        "<p class='theme-subtext'>Screen emerging statutory revisions individually or scan all regulatory benchmarks at once to detect policy drift early.</p>",
-        unsafe_allow_html=True,
+    """Enterprise Regulatory Monitoring Console for emerging statutory drift analysis."""
+    ui_theme.render_page_header(
+        kicker="⇄ REGULATORY DRIFT MONITOR",
+        title="Regulatory Change & Policy Drift Console",
+        subtitle="Track emerging regulatory benchmarks, execute full drift sweeps, and inspect historical drift impacts.",
     )
 
-    full_scan_option = "🔍 Scan All Regulatory Benchmarks (Full Drift Sweep)"
+    all_records = audit_db.get_audit_records(limit=500)
+
+    # Benchmark Cards showing real observed status from audit_history.db
+    st.markdown("#### Active Regulatory Benchmarks")
+    b_cols = st.columns(len(DRIFT_PRESETS))
+    for col, (label, info) in zip(b_cols, DRIFT_PRESETS.items()):
+        # Look up latest matching audit record by title or benchmark text snippet (no fabricated states!)
+        matching = [
+            r for r in all_records
+            if info["title"].lower() in (r.get("regulation_title") or "").lower()
+            or label.split("(")[0].strip().lower() in (r.get("regulation_title") or "").lower()
+        ]
+        latest = matching[0] if matching else None
+        drift_badge = _status_pill_html(latest["status"]) if latest else '<span class="mi-pill mi-pill-cyan">◎ UNTESTED</span>'
+        with col:
+            with st.container(border=True):
+                st.markdown(f"{_risk_pill_html(info['severity'])} &nbsp; {drift_badge}", unsafe_allow_html=True)
+                st.markdown(f"**{html.escape(info['title'])}**")
+                st.caption(f"{info['category']} • {info['effective_horizon']}")
+                st.write(info["description"])
+                if latest:
+                    st.caption(f"Last Checked: `{latest['timestamp']}` (Audit #{latest['id']})")
+
+    st.write("")
+    full_scan_option = "⇄ Scan All Regulatory Benchmarks (Full Drift Sweep)"
     custom_option = "✍️ Custom Statutory Update..."
     preset_choice = st.selectbox(
-        "Select Regulatory Benchmark or Drift Scan Scope",
+        "Drift Evaluation Target",
         options=[full_scan_option] + list(DRIFT_PRESETS.keys()) + [custom_option],
         key="drift_preset_choice",
     )
 
     if preset_choice == full_scan_option:
-        st.info(
-            f"Evaluates all **{len(DRIFT_PRESETS)}** emerging regulatory benchmarks "
-            f"({', '.join(p['category'] for p in DRIFT_PRESETS.values())}) against 100% of indexed policies."
-        )
-        if st.button("⚡ Run Full Regulatory Drift Sweep", type="primary" if can_run else "secondary", disabled=not can_run, key="btn_run_full_drift"):
+        if st.button("⇄ Initiate Full Regulatory Drift Sweep", type="primary" if can_run else "secondary", disabled=not can_run, key="btn_run_full_drift", use_container_width=True):
             try:
                 index = get_compliance_index(selected_embed, COLLECTION_NAME)
                 llm = get_ollama_llm(selected_llm, ollama_url)
-                sweep_items = [
-                    {"title": f"Drift Scan: {info['title']}", "text": info["text"]}
-                    for info in DRIFT_PRESETS.values()
-                ]
-                progress = st.progress(0.0, text="Scanning regulatory drift benchmarks...")
+                sweep_items = [{"title": f"Drift Scan: {info['title']}", "text": info["text"]} for info in DRIFT_PRESETS.values()]
+                progress = st.progress(0.0, text="Screening benchmarks...")
                 sweep_res = ComplianceAuditEngine.run_batch_audit(
                     items=sweep_items,
                     index=index,
@@ -1279,10 +1202,10 @@ def render_drift_monitor_tab(
                     selected_llm=selected_llm,
                     selected_embed=selected_embed,
                     active_embed_dim=active_embed_dim,
-                    progress_callback=lambda s, t, title: progress.progress(s / t, text=f"Screening ({s}/{t}): {title}..."),
+                    progress_callback=lambda s, t, ttl: progress.progress(s / t, text=f"Screening ({s}/{t}): {ttl}..."),
                     save_to_db=True,
                 )
-                progress.progress(1.0, text="✓ Full drift sweep complete!")
+                progress.progress(1.0, text="✓ Full regulatory drift sweep completed.")
                 st.session_state["last_drift_sweep_view"] = {
                     "sweep_res": sweep_res,
                     "selected_llm": selected_llm,
@@ -1297,9 +1220,9 @@ def render_drift_monitor_tab(
             sweep_res = persisted_sweep["sweep_res"]
             drifts = sweep_res["non_compliant_count"]
             if drifts > 0:
-                st.error(f"🚨 **CRITICAL POLICY DRIFT**: {drifts} of {sweep_res['total_count']} benchmarks conflict with internal policies.")
+                st.error(f"✕ CRITICAL POLICY DRIFT: {drifts} of {sweep_res['total_count']} benchmarks conflict with indexed policies.")
             else:
-                st.success("🟢 **ZERO POLICY DRIFT ACROSS ALL BENCHMARKS**: Internal policies conform to all screened mandates.")
+                st.success("✓ ZERO POLICY DRIFT: Internal policies conform across all screened benchmarks.")
 
             render_unified_export_bar(
                 scope="batch",
@@ -1318,145 +1241,286 @@ def render_drift_monitor_tab(
                         evidence_summary=r["evidence_summary"],
                         audit_id=r["audit_id"],
                     )
+    else:
+        d_title = DRIFT_PRESETS[preset_choice]["title"] if preset_choice in DRIFT_PRESETS else "Custom Statutory Update"
+        default_eval_text = DRIFT_PRESETS[preset_choice]["text"] if preset_choice in DRIFT_PRESETS else ""
+        eval_text = st.text_area("Statutory Benchmark Text", value=default_eval_text, height=175, key="drift_eval_box")
+
+        if st.button("⇄ Evaluate Drift Impact", type="primary" if can_run else "secondary", disabled=not can_run, key="btn_run_drift", use_container_width=True):
+            if not eval_text.strip():
+                st.error("Please enter regulatory text to evaluate.")
+            else:
+                try:
+                    with st.spinner("Evaluating regulatory drift across indexed corpus..."):
+                        index = get_compliance_index(selected_embed, COLLECTION_NAME)
+                        llm = get_ollama_llm(selected_llm, ollama_url)
+                        res = ComplianceAuditEngine.run_single_audit(
+                            regulation_text=eval_text,
+                            regulation_title=d_title,
+                            index=index,
+                            llm=llm,
+                            total_indexed_points=indexed_points,
+                            selected_llm=selected_llm,
+                            selected_embed=selected_embed,
+                            active_embed_dim=active_embed_dim,
+                            save_to_db=True,
+                        )
+                    st.session_state["last_drift_single_view"] = {
+                        "res": res,
+                        "selected_llm": selected_llm,
+                        "selected_embed": selected_embed,
+                        "active_embed_dim": active_embed_dim,
+                    }
+                    if res.get("audit_id"):
+                        st.toast(f"Drift check saved (#{res['audit_id']})", icon="✓")
+                except Exception as err:
+                    st.error(f"Drift analysis failed: {err}")
+
+        persisted_drift = st.session_state.get("last_drift_single_view")
+        if persisted_drift:
+            res = persisted_drift["res"]
+            render_compliance_report(
+                structured_res=res["structured_res"],
+                verified_findings=res["verified_findings"],
+                selected_llm=persisted_drift["selected_llm"],
+                selected_embed=persisted_drift["selected_embed"],
+                active_embed_dim=persisted_drift["active_embed_dim"],
+                evidence_summary=res["evidence_summary"],
+                audit_id=res["audit_id"],
+            )
+            render_policy_citations_panel(
+                retrieved_nodes=res["retrieved_nodes"],
+                retrieval_stats=res["retrieval_stats"],
+                timings=res["timings"],
+                selected_llm=persisted_drift["selected_llm"],
+            )
+            if res.get("audit_id"):
+                render_unified_export_bar(scope="single", audit_id=res["audit_id"], key_prefix=f"drift_exp_{res['audit_id']}")
+
+    # Historical Drift Records Table
+    drift_hist = [r for r in all_records if "drift" in (r.get("regulation_title") or "").lower() or "act" in (r.get("regulation_title") or "").lower()]
+    if drift_hist:
+        with st.expander(f"Historical Drift Evaluations ({len(drift_hist)} records)", expanded=False):
+            st.dataframe(
+                pd.DataFrame([
+                    {"Audit ID": r["id"], "Timestamp": r["timestamp"], "Benchmark": r.get("regulation_title"), "Status": r["status"], "Risk": ui_theme.classify_record_risk(r)}
+                    for r in drift_hist[:20]
+                ]),
+                use_container_width=True,
+                hide_index=True,
+            )
+
+
+# --- Workspace 6: ▣ Reports & Certificates ---
+
+def render_reports_view():
+    """Unified Reporting & Certificates Center backed directly by audit_db.generate_report."""
+    ui_theme.render_page_header(
+        kicker="▣ REPORTS & CERTIFICATES",
+        title="Compliance Certificates & Governance Exports",
+        subtitle="Generate official PDF compliance certificates, discrepancy notices, batch summaries, and CSV/JSON datasets.",
+    )
+
+    all_records = audit_db.get_audit_records(limit=500)
+    if not all_records:
+        st.info("No audit records exist yet. Run an audit in **◎ Compliance Audit** first.")
         return
 
-    if preset_choice in DRIFT_PRESETS:
-        info = DRIFT_PRESETS[preset_choice]
-        d_title = info["title"]
-        sev_color = "#ef4444" if info["severity"] == "CRITICAL" else ("#f59e0b" if info["severity"] == "HIGH" else "#3b82f6")
-        st.markdown(
-            f"""
-            <div class='compliance-card' style='padding: 16px; margin-bottom: 15px;'>
-                <div style='display: flex; justify-content: space-between; align-items: center;'>
-                    <strong style='font-size: 15px;'>{html.escape(d_title)}</strong>
-                    <span style='background: {sev_color}22; border: 1px solid {sev_color}; color: {sev_color}; padding: 3px 10px; border-radius: 12px; font-size: 11px; font-weight: 700;'>
-                        {info['severity']} • {info['effective_horizon']}
-                    </span>
-                </div>
-                <p style='color: var(--text-muted); font-size: 13px; margin: 6px 0 0 0;'>
-                    <strong>Domain:</strong> {html.escape(info['category'])} | {html.escape(info['description'])}
-                </p>
-            </div>
-            """,
-            unsafe_allow_html=True,
+    tab_ind, tab_batch, tab_hist = st.tabs([
+        "▣ Individual Certificates & Reports",
+        "▤ Batch & Multi-Audit Exports",
+        "⌘ Historical Governance Archive",
+    ])
+
+    with tab_ind:
+        st.caption("Certificates are issued strictly for `COMPLIANT` audits; `NON_COMPLIANT` audits generate Discrepancy Reports; incomplete/failed audits cannot receive compliance certificates.")
+        sel_id = st.selectbox(
+            "Select Audit Record",
+            options=[r["id"] for r in all_records],
+            format_func=lambda aid: next(
+                (f"Audit #{x['id']} • {x.get('regulation_title', 'Audit')[:60]} • {x['status']}" for x in all_records if x["id"] == aid),
+                str(aid),
+            ),
+            key="rep_single_select",
         )
-        default_eval_text = info["text"]
-    else:
-        d_title = "Custom Regulatory Change Assessment"
-        default_eval_text = ""
-
-    eval_text = st.text_area("Statutory Mandate Text", value=default_eval_text, height=190, key="drift_eval_box")
-
-    if st.button("⚡ Run Policy Drift Evaluation", type="primary" if can_run else "secondary", disabled=not can_run, key="btn_run_drift"):
-        if not eval_text.strip():
-            st.error("Please enter or select a regulatory mandate.")
-            return
-        try:
-            with st.spinner("Evaluating regulatory change impact across all indexed policies..."):
-                index = get_compliance_index(selected_embed, COLLECTION_NAME)
-                llm = get_ollama_llm(selected_llm, ollama_url)
-                res = ComplianceAuditEngine.run_single_audit(
-                    regulation_text=eval_text,
-                    regulation_title=d_title,
-                    index=index,
-                    llm=llm,
-                    total_indexed_points=indexed_points,
-                    selected_llm=selected_llm,
-                    selected_embed=selected_embed,
-                    active_embed_dim=active_embed_dim,
-                    save_to_db=True,
+        rec = audit_db.get_audit_by_id(sel_id)
+        if rec:
+            eligible, msg = audit_db.is_certificate_eligible(rec)
+            with st.container(border=True):
+                st.markdown(
+                    f"**Audit #{rec['id']}** &nbsp;|&nbsp; {_status_pill_html(rec['status'])} &nbsp;|&nbsp; `{rec['timestamp']}`",
+                    unsafe_allow_html=True,
                 )
-            st.session_state["last_drift_single_view"] = {
-                "res": res,
-                "selected_llm": selected_llm,
-                "selected_embed": selected_embed,
-                "active_embed_dim": active_embed_dim,
-            }
-            if res.get("audit_id"):
-                st.toast(f"Drift evaluation logged (#{res['audit_id']})", icon="💾")
-        except Exception as err:
-            st.error(f"Drift analysis failed: {err}")
+                st.write(f"**Regulation:** {rec.get('regulation_title', 'N/A')}")
+                st.write(f"**Summary:** {rec.get('reason', 'N/A')}")
+                if not eligible:
+                    st.warning(f"⚠ {msg}")
+                render_unified_export_bar(scope="single", audit_id=rec["id"], key_prefix=f"rep_center_single_{rec['id']}")
 
-    persisted_drift = st.session_state.get("last_drift_single_view")
-    if persisted_drift:
-        res = persisted_drift["res"]
-        status = res["status"]
-        if status == "NON_COMPLIANT":
-            st.error("🚨 **POLICY DRIFT DETECTED**: Active conflicts identified between internal policies and this regulation.")
-        elif status == "COMPLIANT":
-            st.success("🟢 **ZERO POLICY DRIFT**: Internal policies already conform to this regulatory mandate.")
+    with tab_batch:
+        st.caption("Select two or more specific Audit IDs to assemble a consolidated Batch PDF / CSV / JSON report.")
+        default_ids = [r["id"] for r in all_records[:min(3, len(all_records))]]
+        selected_ids = st.multiselect(
+            "Select Audit IDs for Batch Report",
+            options=[r["id"] for r in all_records],
+            default=default_ids,
+            format_func=lambda aid: next((f"#{x['id']} — {x.get('regulation_title', 'Audit')[:50]}" for x in all_records if x["id"] == aid), str(aid)),
+            key="rep_batch_ids",
+        )
+        custom_title = st.text_input("Report Subtitle", value="Consolidated Multi-Audit Compliance Report", key="rep_batch_title")
+        if selected_ids:
+            render_unified_export_bar(scope="batch", audit_ids=selected_ids, report_title=custom_title, key_prefix=f"rep_center_batch_{'_'.join(map(str, selected_ids[:4]))}")
         else:
-            st.warning("⚠️ **INSUFFICIENT POLICY EVIDENCE**: Internal policies do not sufficiently cover this mandate.")
+            st.info("Select at least one Audit ID above.")
 
-        render_compliance_report(
-            structured_res=res["structured_res"],
-            verified_findings=res["verified_findings"],
-            selected_llm=persisted_drift["selected_llm"],
-            selected_embed=persisted_drift["selected_embed"],
-            active_embed_dim=persisted_drift["active_embed_dim"],
-            evidence_summary=res["evidence_summary"],
-            audit_id=res["audit_id"],
+    with tab_hist:
+        status_filter = st.selectbox(
+            "Historical Export Filter",
+            options=["ALL", "COMPLIANT", "NON_COMPLIANT", "INSUFFICIENT_EVIDENCE"],
+            key="rep_hist_filter",
         )
-        render_retrieved_evidence_and_timings(
-            retrieved_nodes=res["retrieved_nodes"],
-            retrieval_stats=res["retrieval_stats"],
-            timings=res["timings"],
-            selected_llm=persisted_drift["selected_llm"],
-            key_suffix="drift",
-        )
-        if res.get("audit_id"):
-            render_unified_export_bar(
-                scope="single",
-                audit_id=res["audit_id"],
-                key_prefix=f"drift_exp_{res['audit_id']}",
-            )
+        filtered = audit_db.get_audit_records(status_filter=status_filter, limit=500)
+        st.write(f"**{len(filtered)}** historical audit record(s) matched.")
+        if filtered:
+            render_unified_export_bar(scope="history", records=filtered, report_title=f"Historical Compliance Governance Report ({status_filter})", key_prefix=f"rep_center_hist_{status_filter}")
+
+
+# --- Workspace 7: ⚙ System Health ---
+
+def render_system_health_view(
+    ollama_url: str,
+    ollama_reachable: bool,
+    available_models: List[str],
+    selected_llm: str,
+    model_available: bool,
+    selected_embed: str,
+    active_embed_dim: Optional[int],
+    embed_err: Optional[str],
+    indexed_points: int,
+    vector_dim: Optional[int],
+    is_index_compatible: bool,
+    compat_msg: str,
+):
+    """Real-time System Health & Diagnostics screen with explicit live status states."""
+    ui_theme.render_page_header(
+        kicker="⚙ SYSTEM HEALTH",
+        title="Local AI & Storage Infrastructure Diagnostics",
+        subtitle="Real-time telemetry across Ollama inference, HuggingFace embeddings, Qdrant vectors, and SQLite persistence.",
+    )
+
+    if st.button("⟳ Refresh Telemetry", type="secondary", key="btn_refresh_health"):
+        check_ollama_status.clear()
+        check_qdrant_status.clear()
+        st.rerun()
+
+    policy_files = [f for f in sorted(os.listdir(POLICIES_DIR)) if os.path.isfile(os.path.join(POLICIES_DIR, f))]
+
+    # Probe SQLite DB directly
+    sqlite_status = "Connected"
+    sqlite_err = None
+    last_audit_info = "Untested (no audits recorded)"
+    total_db_records = 0
+    try:
+        db_records = audit_db.get_audit_records(limit=50)
+        total_db_records = len(db_records)
+        if db_records:
+            last_rec = db_records[0]
+            last_audit_info = f"#{last_rec['id']} • {last_rec['timestamp']} ({last_rec['status']})"
+    except Exception as err:
+        sqlite_status = "Unavailable"
+        sqlite_err = str(err)
+
+    r1_c1, r1_c2, r1_c3 = st.columns(3, gap="medium")
+    with r1_c1:
+        with st.container(border=True):
+            pill = '<span class="mi-pill mi-pill-ok">✓ Connected</span>' if ollama_reachable else '<span class="mi-pill mi-pill-fail">✕ Disconnected</span>'
+            st.markdown(f"**Ollama Runtime** &nbsp; {pill}", unsafe_allow_html=True)
+            st.caption(f"Endpoint: `{ollama_url}`")
+            st.caption(f"Installed Models: {', '.join(available_models) if available_models else 'None detected'}")
+    with r1_c2:
+        with st.container(border=True):
+            pill = '<span class="mi-pill mi-pill-ok">✓ Available</span>' if model_available else ('<span class="mi-pill mi-pill-warn">⚠ Unavailable</span>' if ollama_reachable else '<span class="mi-pill mi-pill-fail">✕ Disconnected</span>')
+            st.markdown(f"**Primary LLM Model** &nbsp; {pill}", unsafe_allow_html=True)
+            st.caption(f"Configured: `{selected_llm}`")
+            st.caption(f"Max Predict: `{OLLAMA_MAX_TOKENS}` tokens • Keep-Alive: `{OLLAMA_KEEP_ALIVE}`")
+    with r1_c3:
+        with st.container(border=True):
+            pill = '<span class="mi-pill mi-pill-ok">✓ Connected</span>' if (embed_err is None and active_embed_dim) else '<span class="mi-pill mi-pill-fail">✕ Unavailable</span>'
+            st.markdown(f"**Embedding Engine** &nbsp; {pill}", unsafe_allow_html=True)
+            st.caption(f"Model: `{selected_embed}`")
+            st.caption(f"Vector Dimension: `{active_embed_dim or 'N/A'}-dim`" + (f" • Error: {embed_err}" if embed_err else ""))
+
+    r2_c1, r2_c2, r2_c3 = st.columns(3, gap="medium")
+    with r2_c1:
+        with st.container(border=True):
+            if indexed_points > 0 and is_index_compatible:
+                q_pill = '<span class="mi-pill mi-pill-ok">✓ Connected</span>'
+            elif indexed_points > 0:
+                q_pill = '<span class="mi-pill mi-pill-warn">⚠ Incompatible</span>'
+            else:
+                q_pill = '<span class="mi-pill mi-pill-warn">◎ Untested / Empty</span>'
+            st.markdown(f"**Qdrant Vector DB** &nbsp; {q_pill}", unsafe_allow_html=True)
+            st.caption(f"Points: `{indexed_points}` • Dim: `{vector_dim or 0}-dim`")
+            st.caption(compat_msg)
+    with r2_c2:
+        with st.container(border=True):
+            s_pill = '<span class="mi-pill mi-pill-ok">✓ Connected</span>' if sqlite_err is None else '<span class="mi-pill mi-pill-fail">✕ Unavailable</span>'
+            st.markdown(f"**SQLite Audit DB** &nbsp; {s_pill}", unsafe_allow_html=True)
+            st.caption(f"Records: `{total_db_records}` • Path: `audit_history.db`")
+            st.caption(f"Last Audit: {last_audit_info}")
+    with r2_c3:
+        with st.container(border=True):
+            p_pill = '<span class="mi-pill mi-pill-ok">✓ Loaded</span>' if policy_files else '<span class="mi-pill mi-pill-warn">⚠ Empty</span>'
+            st.markdown(f"**Ingested Policies** &nbsp; {p_pill}", unsafe_allow_html=True)
+            st.caption(f"Policy Files in Corpus: `{len(policy_files)}`")
+            st.caption(", ".join(policy_files[:4]) if policy_files else "None")
 
 
 # --- Main Entrypoint ---
 
 def main():
     initialize_directories()
-    sync_theme_bridge()
-    render_custom_css()
+    ui_theme.inject_midnight_theme()
 
-    # Sidebar: Local AI Configuration & Policy Document Manager
+    if "sidebar_nav_radio" not in st.session_state:
+        st.session_state["sidebar_nav_radio"] = NAV_OPTIONS[0]
+
+    # Sidebar: Branding + 7-Section Navigation + Quick Model & Connection Status
     with st.sidebar:
-        st.markdown("<h2 class='theme-heading-h2'>⚙️ Compliance System</h2>", unsafe_allow_html=True)
-        st.markdown("<p class='theme-subtext'>Fully Local AI Pipeline (Ollama + Local Embeddings + Qdrant).</p>", unsafe_allow_html=True)
-
-        st.markdown("<hr class='theme-divider'>", unsafe_allow_html=True)
-        st.markdown("<h3 class='theme-heading-h3'>🤖 Model Configurations</h3>", unsafe_allow_html=True)
-
-        ollama_url = st.text_input("Ollama Base URL", value=OLLAMA_BASE_URL, key="ollama_base_url")
-        ollama_reachable, _, available_models = check_ollama_status(ollama_url, "")
-
-        model_options = list(available_models) if available_models else [DEFAULT_LLM_MODEL, "qwen3:8b", "qwen3:1.7b"]
-        model_label_map = {}
-        for m in model_options:
-            if "1.7b" in m.lower():
-                model_label_map[m] = f"{m} (⚡ Ultra-Fast ~3s • 100% VRAM)"
-            elif "8b" in m.lower():
-                model_label_map[m] = f"{m} (🧠 Deep Audit ~8s • Heavy)"
-            else:
-                model_label_map[m] = m
-
-        pref_default = "qwen3:1.7b" if any("1.7b" in m for m in model_options) else DEFAULT_LLM_MODEL
-        def_idx = next(
-            (i for i, opt in enumerate(model_options) if opt.lower() == pref_default.lower() or opt.lower().startswith(pref_default.lower())),
-            0,
+        st.markdown(
+            f"""
+            <div class="mi-brand-box">
+                <div style="display:flex; align-items:center; gap:9px;">
+                    {ui_theme.lucide_svg("shield", "#22D3EE", 22)}
+                    <div>
+                        <p class="mi-brand-title">AI COMPLIANCE INTELLIGENCE</p>
+                        <p class="mi-brand-sub">Governance &amp; Policy Monitoring Platform</p>
+                    </div>
+                </div>
+                <span class="mi-version-pill">{APP_VERSION} • Offline AI</span>
+            </div>
+            """,
+            unsafe_allow_html=True,
         )
 
-        selected_llm = st.selectbox(
-            "Primary LLM Model",
-            options=model_options,
-            index=def_idx,
-            format_func=lambda x: model_label_map.get(x, x),
-            key="llm_model_local",
+        active_nav = st.radio(
+            "Navigation",
+            options=NAV_OPTIONS,
+            key="sidebar_nav_radio",
+            label_visibility="collapsed",
         )
-        selected_embed = st.text_input("Embedding Model ID", value=DEFAULT_EMBEDDING_MODEL, key="embed_model_local")
 
-        st.markdown("<hr class='theme-divider'>", unsafe_allow_html=True)
-        st.markdown("<h3 class='theme-heading-h3'>💻 Local AI Status</h3>", unsafe_allow_html=True)
+        st.markdown("<hr class='mi-divider'>", unsafe_allow_html=True)
+
+        # Engine Configuration (accessible cleanly across all workspaces)
+        with st.expander("⚙ Engine Configuration", expanded=False):
+            ollama_url = st.text_input("Ollama Base URL", value=OLLAMA_BASE_URL, key="ollama_base_url")
+            ollama_reachable, _, available_models = check_ollama_status(ollama_url, "")
+            model_options = list(available_models) if available_models else [DEFAULT_LLM_MODEL, "qwen3:8b", "qwen3:1.7b"]
+            pref_default = "qwen3:1.7b" if any("1.7b" in m for m in model_options) else DEFAULT_LLM_MODEL
+            def_idx = next((i for i, opt in enumerate(model_options) if opt.lower().startswith(pref_default.lower())), 0)
+            selected_llm = st.selectbox("Primary LLM Model", options=model_options, index=def_idx, key="llm_model_local")
+            selected_embed = st.text_input("Embedding Model ID", value=DEFAULT_EMBEDDING_MODEL, key="embed_model_local")
 
         model_available = (
             any(
@@ -1472,134 +1536,22 @@ def main():
         indexed_points, vector_dim = check_qdrant_status()
         is_index_compatible, compat_msg, index_meta = check_index_compatibility(selected_embed, active_embed_dim)
 
-        if ollama_reachable:
-            st.markdown(f"<div class='status-item-ok'>✓ Ollama connected ({html.escape(ollama_url)})</div>", unsafe_allow_html=True)
-        else:
-            st.markdown(f"<div class='status-item-err'>❌ Ollama unreachable at {html.escape(ollama_url)}</div>", unsafe_allow_html=True)
-
-        if model_available:
-            st.markdown(f"<div class='status-item-ok'>✓ Local model available ({html.escape(selected_llm)})</div>", unsafe_allow_html=True)
-        elif ollama_reachable:
-            st.markdown(f"<div class='status-item-warn'>⚠️ Model '{html.escape(selected_llm)}' not found in Ollama.</div>", unsafe_allow_html=True)
-
-        if embed_err is None and embed_model_instance is not None:
-            st.markdown(f"<div class='status-item-ok'>✓ Local embeddings active ({active_embed_dim}-dim)</div>", unsafe_allow_html=True)
-        else:
-            st.markdown(f"<div class='status-item-err'>❌ Embedding model failed: {html.escape(str(embed_err))}</div>", unsafe_allow_html=True)
-
-        if indexed_points > 0:
-            st.markdown(f"<div class='status-item-ok'>✓ Qdrant connected ({indexed_points} points)</div>", unsafe_allow_html=True)
-        else:
-            st.markdown("<div class='status-item-warn'>⚠️ Qdrant index empty</div>", unsafe_allow_html=True)
-
-        if is_index_compatible:
-            st.markdown(f"<div class='status-item-ok'>✓ Index compatible ({html.escape(selected_embed)})</div>", unsafe_allow_html=True)
-        else:
-            st.markdown(f"<div class='status-item-warn'>⚠️ {html.escape(compat_msg)}</div>", unsafe_allow_html=True)
-
-        # Policy Document Ingestion & Management
-        st.markdown("<hr class='theme-divider'>", unsafe_allow_html=True)
-        st.markdown("<h3 class='theme-heading-h3'>📁 Policy Ingestion</h3>", unsafe_allow_html=True)
-        st.caption("Upload policy documents (.pdf, .txt, .md up to 2 GB)")
-
-        uploaded_files = st.file_uploader(
-            "Load policy documents",
-            type=["pdf", "txt", "md"],
-            accept_multiple_files=True,
-            label_visibility="collapsed",
-        )
-        processed_uploads = st.session_state.setdefault("processed_policy_uploads", set())
-        if uploaded_files:
-            saved_count = 0
-            policies_abs = os.path.abspath(POLICIES_DIR)
-            for uploaded_file in uploaded_files:
-                clean_name = sanitize_filename(uploaded_file.name)
-                f_size = getattr(uploaded_file, "size", 0)
-                upload_sig = f"{getattr(uploaded_file, 'file_id', clean_name)}:{f_size}"
-                if upload_sig in processed_uploads:
-                    continue
-                if f_size == 0:
-                    st.warning(f"Skipped empty file: {clean_name}")
-                    processed_uploads.add(upload_sig)
-                    continue
-                target_path = os.path.abspath(os.path.join(POLICIES_DIR, clean_name))
-                if not target_path.startswith(policies_abs):
-                    st.error(f"Invalid path traversal attempt: {clean_name}")
-                    continue
-                overwriting = os.path.exists(target_path)
-                uploaded_file.seek(0)
-                with open(target_path, "wb") as f:
-                    while chunk := uploaded_file.read(8 * 1024 * 1024):
-                        f.write(chunk)
-                processed_uploads.add(upload_sig)
-                saved_count += 1
-                if overwriting:
-                    st.info(f"Updated existing policy: `{clean_name}`")
-            if saved_count > 0:
-                st.toast(f"Staged {saved_count} file(s). Click Rebuild Vector Index to index.", icon="📥")
-
-        st.markdown("<p style='color:var(--text-muted); font-size:12px; margin-top:10px;'>Policy Documents Manager:</p>", unsafe_allow_html=True)
-        indexed_docs = set(index_meta.get("documents", [])) if index_meta else set()
-        policy_files = [f for f in sorted(os.listdir(POLICIES_DIR)) if os.path.isfile(os.path.join(POLICIES_DIR, f))]
-
-        for filename in policy_files:
-            fp = os.path.join(POLICIES_DIR, filename)
-            f_size_str = format_file_size(os.path.getsize(fp))
-            is_indexed = filename in indexed_docs
-            badge = "✓ INDEXED" if is_indexed else "⏳ STAGED"
-            badge_color = "#10b981" if is_indexed else "#f59e0b"
-
-            with st.expander(f"📄 {filename} ({f_size_str})", expanded=False):
-                st.caption(f"Status: <span style='color:{badge_color}; font-weight:700;'>{badge}</span> &bull; {f_size_str}", unsafe_allow_html=True)
-                preview_text = extract_text_from_file(fp)[:1500]
-                st.text_area("Preview", value=preview_text, height=100, disabled=True, key=f"prev_{filename}")
-
-                col_d_chk, col_d_btn = st.columns([1.2, 1])
-                with col_d_chk:
-                    confirm_del = st.checkbox("Confirm", key=f"chk_del_{filename}")
-                with col_d_btn:
-                    if st.button("🗑️ Delete", key=f"btn_del_{filename}", disabled=not confirm_del, use_container_width=True):
-                        try:
-                            os.remove(fp)
-                            st.toast(f"Deleted {filename}. Rebuild index to sync vectors.", icon="🗑️")
-                            get_compliance_query_engine.clear()
-                            get_compliance_index.clear()
-                            check_qdrant_status.clear()
-                            st.rerun()
-                        except Exception as del_err:
-                            st.error(f"Failed to delete: {del_err}")
-
-        st.write("")
-        if st.button("🔄 Rebuild Vector Index"):
-            if not ollama_reachable:
-                st.error("Ollama local service is unavailable. Please start Ollama and try again.")
-            elif embed_err is not None:
-                st.error(f"Cannot build index: Embedding model validation failed ({embed_err}).")
-            else:
-                with st.spinner("Chunking (512/64) & building local Qdrant vector index..."):
-                    try:
-                        num_chunks, indexed_names = run_ingestion(selected_embed, selected_llm, ollama_url)
-                        st.success(f"Indexed {num_chunks} policy chunks across {len(indexed_names)} documents.")
-                        get_compliance_query_engine.clear()
-                        get_compliance_index.clear()
-                        check_qdrant_status.clear()
-                        st.rerun()
-                    except Exception as e:
-                        st.error(f"Ingestion failed: {e}")
+        # Compact Live Connection Indicators in Sidebar
+        ol_dot = "#10B981" if (ollama_reachable and model_available) else ("#F59E0B" if ollama_reachable else "#EF4444")
+        qd_dot = "#10B981" if (indexed_points > 0 and is_index_compatible) else "#F59E0B"
+        em_dot = "#10B981" if (embed_err is None and embed_model_instance is not None) else "#EF4444"
 
         st.markdown(
             f"""
-            <div class='metric-container'>
-                <div class='metric-val'>{indexed_points}</div>
-                <div class='metric-lbl'>Stored Vector Embeddings ({vector_dim or 0}-dim)</div>
+            <div style="padding: 4px 4px 0 4px;">
+                <div style="font-size:10.5px; font-weight:700; letter-spacing:0.08em; color:#64748B; margin-bottom:6px;">SYSTEM CONNECTIONS</div>
+                <div class="mi-sidebar-status"><span>Ollama ({html.escape(selected_llm)})</span><span style="color:{ol_dot};">● {'Online' if model_available else ('Model Missing' if ollama_reachable else 'Offline')}</span></div>
+                <div class="mi-sidebar-status"><span>Qdrant Vector Store</span><span style="color:{qd_dot};">● {indexed_points} pts</span></div>
+                <div class="mi-sidebar-status"><span>Local Embeddings</span><span style="color:{em_dot};">● {active_embed_dim or 0}-dim</span></div>
             </div>
             """,
             unsafe_allow_html=True,
         )
-
-    # Main Workspace Header & Streamlined 3-Tab Layout
-    st.markdown('<h1 class="saas-title">🛡️ AI Compliance & Policy Drift Monitor</h1>', unsafe_allow_html=True)
-    st.markdown('<p class="saas-subtitle">Enterprise-grade offline compliance intelligence powered by Ollama & Qdrant.</p>', unsafe_allow_html=True)
 
     can_run = check_and_render_readiness(
         indexed_points=indexed_points,
@@ -1612,14 +1564,11 @@ def main():
         embed_err=embed_err,
     )
 
-    tab_audit, tab_intel, tab_drift = st.tabs([
-        "🔍 Compliance Audit Engine",
-        "📊 Compliance Intelligence Dashboard",
-        "🚨 Regulatory Change & Policy Drift",
-    ])
-
-    with tab_audit:
-        render_unified_audit_tab(
+    # Route cleanly to the 7 Workspaces
+    if active_nav == "◈ Overview":
+        render_overview_view()
+    elif active_nav == "◎ Compliance Audit":
+        render_compliance_audit_view(
             selected_embed=selected_embed,
             selected_llm=selected_llm,
             ollama_url=ollama_url,
@@ -1627,18 +1576,44 @@ def main():
             indexed_points=indexed_points,
             can_run=can_run,
         )
-
-    with tab_intel:
-        render_intelligence_dashboard_tab()
-
-    with tab_drift:
-        render_drift_monitor_tab(
+    elif active_nav == "▤ Policy Library":
+        render_policy_library_view(
+            selected_embed=selected_embed,
+            selected_llm=selected_llm,
+            ollama_url=ollama_url,
+            ollama_reachable=ollama_reachable,
+            embed_err=embed_err,
+            indexed_points=indexed_points,
+            vector_dim=vector_dim,
+            index_meta=index_meta,
+        )
+    elif active_nav == "⌘ Intelligence & Analytics":
+        render_analytics_view()
+    elif active_nav == "⇄ Regulatory Drift":
+        render_drift_view(
             selected_embed=selected_embed,
             selected_llm=selected_llm,
             ollama_url=ollama_url,
             active_embed_dim=active_embed_dim,
             indexed_points=indexed_points,
             can_run=can_run,
+        )
+    elif active_nav == "▣ Reports & Certificates":
+        render_reports_view()
+    elif active_nav == "⚙ System Health":
+        render_system_health_view(
+            ollama_url=ollama_url,
+            ollama_reachable=ollama_reachable,
+            available_models=available_models,
+            selected_llm=selected_llm,
+            model_available=model_available,
+            selected_embed=selected_embed,
+            active_embed_dim=active_embed_dim,
+            embed_err=embed_err,
+            indexed_points=indexed_points,
+            vector_dim=vector_dim,
+            is_index_compatible=is_index_compatible,
+            compat_msg=compat_msg,
         )
 
 

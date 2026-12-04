@@ -186,7 +186,7 @@ class TestPhase1LocalPipeline(unittest.TestCase):
     def test_7_privacy_cloud_verification(self):
         """Test 7: Verify zero active cloud AI API dependencies across core modules."""
         cloud_keywords = ["GoogleGenAI", "GoogleGenAIEmbedding", "google.generativeai", "openai", "anthropic"]
-        for fname in ("ai_studio_code.py", "compliance_core.py"):
+        for fname in ("ai_studio_code.py", "compliance_core.py", "ui_theme.py"):
             with open(fname, "r", encoding="utf-8") as f:
                 code = f.read()
             for kw in cloud_keywords:
