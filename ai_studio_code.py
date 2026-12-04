@@ -616,134 +616,143 @@ def render_policy_citations_panel(
 # --- Workspace 1: ◈ Overview Dashboard ---
 
 def render_overview_view():
-    """Executive Midnight Intelligence Overview backed 100% by real SQLite records."""
-    ui_theme.render_page_header(
-        kicker="AI COMPLIANCE INTELLIGENCE",
-        title="Governance & Policy Monitoring Platform",
-        subtitle="Monitor compliance. Detect risks. Verify evidence.",
-        icon_name="grid",
-    )
-
-    # Quick Action Strip
-    qa1, qa2, qa3 = st.columns(3)
-    qa1.button("◎ Initiate Compliance Audit", type="primary", on_click=_navigate_to, args=("◎ Compliance Audit",), use_container_width=True, key="ov_btn_audit")
-    qa2.button("⇄ Launch Regulatory Drift Scan", type="secondary", on_click=_navigate_to, args=("⇄ Regulatory Drift",), use_container_width=True, key="ov_btn_drift")
-    qa3.button("▣ Reports & Certificates", type="secondary", on_click=_navigate_to, args=("▣ Reports & Certificates",), use_container_width=True, key="ov_btn_reports")
-
-    st.write("")
+    """Executive Enterprise GRC Overview backed 100% by real SQLite records."""
     records = audit_db.get_audit_records(limit=1000)
     health_stats = audit_db.calculate_health_score()
     analytics = ui_theme.compute_dashboard_analytics(records, health_stats)
+    last_ts = records[0]["timestamp"] if records else "No audits yet"
 
-    # 4 Enterprise KPI Cards
-    k1, k2, k3, k4 = st.columns(4)
-    with k1:
-        ui_theme.render_kpi_card(
-            symbol_title="◈ Total Audits",
-            value=analytics["total_audits"],
-            description="Persisted regulatory evaluations",
-            accent_color="#3B82F6",
-            icon_name="activity",
+    # Compact Header Bar with Timestamp & Restraint Actions
+    hdr_col, ref_col, act_col = st.columns([3.6, 0.85, 1.15], gap="small")
+    with hdr_col:
+        ui_theme.render_page_header(
+            kicker="AI COMPLIANCE INTELLIGENCE",
+            title="Governance & Policy Monitoring Platform",
+            subtitle="Monitor policy compliance, detect statutory risks, and audit verified evidence.",
+            icon_name="grid",
+            badge_text=f"Updated: {last_ts}",
         )
-    with k2:
-        ui_theme.render_kpi_card(
-            symbol_title="✓ Compliant Findings",
-            value=analytics["compliant_findings"],
-            description=f"Across {analytics['compliant_audits']} passing audit(s)",
-            accent_color="#10B981",
-            icon_name="check",
-        )
-    with k3:
-        ui_theme.render_kpi_card(
-            symbol_title="✕ Non-Compliant Findings",
-            value=analytics["non_compliant_findings"],
-            description=f"Across {analytics['non_compliant_audits']} flagged audit(s)",
-            accent_color="#EF4444",
-            icon_name="x",
-        )
-    with k4:
-        ui_theme.render_kpi_card(
-            symbol_title="⬡ High-Risk Findings",
-            value=analytics["high_risk_findings"],
-            description="Critical & high-severity conflicts",
-            accent_color="#F59E0B",
-            icon_name="risk",
+    with ref_col:
+        st.write("")
+        if st.button("⟳ Refresh", type="secondary", key="ov_btn_refresh", use_container_width=True):
+            st.rerun()
+    with act_col:
+        st.write("")
+        st.button(
+            "◎ New Audit",
+            type="primary",
+            on_click=_navigate_to,
+            args=("◎ Compliance Audit",),
+            use_container_width=True,
+            key="ov_btn_audit",
         )
 
-    st.write("")
+    # 4 Custom Equal-Height KPI Cards (Zero Thick Bottom Bars)
+    ui_theme.render_kpi_strip([
+        {
+            "label": "Total Audits",
+            "value": analytics["total_audits"],
+            "desc": "Evaluations persisted in SQLite",
+            "accent": "#4F83E8",
+            "icon": "activity",
+        },
+        {
+            "label": "Compliant Findings",
+            "value": analytics["compliant_findings"],
+            "desc": f"Across {analytics['compliant_audits']} passing audit(s)",
+            "accent": "#10B981",
+            "icon": "check",
+        },
+        {
+            "label": "Non-Compliant Findings",
+            "value": analytics["non_compliant_findings"],
+            "desc": f"Across {analytics['non_compliant_audits']} flagged audit(s)",
+            "accent": "#EF4444",
+            "icon": "x",
+        },
+        {
+            "label": "High-Risk Findings",
+            "value": analytics["high_risk_findings"],
+            "desc": "Critical & high-severity conflicts",
+            "accent": "#F59E0B",
+            "icon": "risk",
+        },
+    ])
 
-    # Compliance Health & Evidence Breakdown Section
-    score_pct = health_stats["health_score_pct"]
-    rating_lbl = health_stats["rating_label"]
-    rating_col = health_stats["rating_color"]
+    # Primary Grid: [Left: Circular Health & Evidence Integrity] | [Right: Risk Intelligence Charts]
+    col_health, col_charts = st.columns([1.05, 1.95], gap="medium")
 
-    with st.container(border=True):
-        st.markdown(f"<div class='mi-section-title'>{ui_theme.lucide_svg('shield', '#22D3EE', 17)} Compliance Health &amp; Evidence Integrity</div>", unsafe_allow_html=True)
-        h_left, h_mid, h_right = st.columns([1.2, 1.4, 1.4])
-        with h_left:
-            st.markdown(
-                f"""
-                <div style="padding:10px 4px;">
-                    <div style="font-size:44px; font-weight:800; color:{rating_col}; line-height:1;">{score_pct}%</div>
-                    <div style="font-size:12px; font-weight:700; color:{rating_col}; margin-top:6px; letter-spacing:0.06em;">{html.escape(rating_lbl)}</div>
-                    <div style="font-size:12px; color:#94A3B8; margin-top:6px;">
-                        Evaluated: {analytics['compliant_audits'] + analytics['non_compliant_audits']} • Inconclusive: {analytics['insufficient_audits']}
-                    </div>
-                </div>
-                """,
-                unsafe_allow_html=True,
-            )
-        with h_mid:
-            st.metric("Verified Evidence", f"{analytics['verified_pct']}%", f"{analytics['verified_count']} verbatim citations")
-            st.metric("Partial Evidence", f"{analytics['partial_pct']}%", f"{analytics['partial_count']} anchor/overlap")
-        with h_right:
-            st.metric("Unverified Evidence", f"{analytics['unverified_pct']}%", f"{analytics['unverified_count']} flagged unverified")
-            st.metric("Total Findings Analysed", analytics["total_findings_analysed"])
-
-    # Risk Intelligence Section (Distribution + Trend Chart)
-    st.write("")
-    rc1, rc2 = st.columns(2, gap="medium")
-    with rc1:
+    with col_health:
         with st.container(border=True):
-            st.markdown(f"<div class='mi-section-title'>{ui_theme.lucide_svg('risk', '#F59E0B', 17)} Risk Distribution (Critical / High / Medium / Low)</div>", unsafe_allow_html=True)
-            if analytics["total_audits"] == 0:
-                st.info("No persisted audits yet. Run your first audit in **◎ Compliance Audit**.")
-            else:
-                st.altair_chart(ui_theme.build_risk_distribution_chart(analytics["risk_counts"]), use_container_width=True)
-    with rc2:
-        with st.container(border=True):
-            st.markdown(f"<div class='mi-section-title'>{ui_theme.lucide_svg('analytics', '#3B82F6', 17)} Audit Risk &amp; Posture Trend</div>", unsafe_allow_html=True)
-            if not analytics["trend_rows"]:
-                st.info("Insufficient audit history to plot trend.")
-            else:
-                st.altair_chart(ui_theme.build_trend_chart(analytics["trend_rows"]), use_container_width=True)
+            ui_theme.render_compliance_health_widget(health_stats, analytics)
 
-    # Recent Audit Activity Table + Quick Inspector
-    with st.container(border=True):
-        st.markdown(f"<div class='mi-section-title'>{ui_theme.lucide_svg('report', '#22D3EE', 17)} Recent Audit Activity</div>", unsafe_allow_html=True)
-        if not analytics["activity_rows"]:
-            st.info("No audit records recorded yet.")
-        else:
-            df_recent = pd.DataFrame(analytics["activity_rows"][:10])
-            st.dataframe(df_recent, use_container_width=True, hide_index=True)
-
-            selected_id = st.selectbox(
-                "View Audit Record Details",
-                options=[r["id"] for r in records[:15]],
-                format_func=lambda aid: next(
-                    (f"Audit #{x['id']} — {x.get('regulation_title', 'Check')[:55]} ({x['status']})" for x in records if x["id"] == aid),
-                    str(aid),
-                ),
-                key="overview_inspect_id",
-            )
-            inspected = audit_db.get_audit_by_id(selected_id)
-            if inspected:
+    with col_charts:
+        ch_left, ch_right = st.columns(2, gap="medium")
+        with ch_left:
+            with st.container(border=True):
                 st.markdown(
-                    f"**Audit #{inspected['id']}** &nbsp;|&nbsp; {_status_pill_html(inspected['status'])} &nbsp;|&nbsp; "
-                    f"{_risk_pill_html(ui_theme.classify_record_risk(inspected))} &nbsp;|&nbsp; 🕒 `{inspected['timestamp']}`",
+                    f"<div class='mi-section-title'>{ui_theme.lucide_svg('risk', '#E09F3E', 15)} Risk Distribution</div>",
                     unsafe_allow_html=True,
                 )
-                st.write(f"**Summary:** {inspected.get('reason', 'N/A')}")
+                if analytics["total_audits"] == 0:
+                    st.info("No audits recorded yet.")
+                else:
+                    st.altair_chart(ui_theme.build_risk_distribution_chart(analytics["risk_counts"], height=244), use_container_width=True)
+        with ch_right:
+            with st.container(border=True):
+                st.markdown(
+                    f"<div class='mi-section-title'>{ui_theme.lucide_svg('analytics', '#4F83E8', 15)} Compliance Posture Trend</div>",
+                    unsafe_allow_html=True,
+                )
+                if not analytics["trend_rows"]:
+                    st.info("Run audits to view trend.")
+                else:
+                    st.altair_chart(ui_theme.build_trend_chart(analytics["trend_rows"], height=244), use_container_width=True)
+
+    # Recent Audit Activity Custom HTML Table + Compact Record Inspector
+    with st.container(border=True):
+        top_l, top_r = st.columns([3.5, 1.2])
+        with top_l:
+            st.markdown(
+                f"<div class='mi-section-title'>{ui_theme.lucide_svg('report', '#35BFCB', 15)} Recent Audit Activity</div>",
+                unsafe_allow_html=True,
+            )
+        with top_r:
+            st.button(
+                "View Full Ledger →",
+                type="secondary",
+                on_click=_navigate_to,
+                args=("⌘ Intelligence & Analytics",),
+                use_container_width=True,
+                key="ov_btn_full_ledger",
+            )
+
+        if not records:
+            st.info("No audit records found. Start an evaluation in **◎ Compliance Audit**.")
+        else:
+            ui_theme.render_audit_activity_table(records, max_rows=8)
+            st.write("")
+            v_col1, v_col2 = st.columns([2.2, 1.0], gap="medium")
+            with v_col1:
+                selected_id = st.selectbox(
+                    "View Audit Action — Inspect & Export Record",
+                    options=[r["id"] for r in records[:15]],
+                    format_func=lambda aid: next(
+                        (f"Audit #{x['id']} — {x.get('regulation_title', 'Check')[:58]} ({x['status']})" for x in records if x["id"] == aid),
+                        str(aid),
+                    ),
+                    key="overview_inspect_id",
+                )
+            inspected = audit_db.get_audit_by_id(selected_id)
+            if inspected:
+                with v_col2:
+                    st.markdown(
+                        f"<div style='padding-top:26px; display:flex; gap:6px; justify-content:flex-end;'>"
+                        f"{_status_pill_html(inspected['status'])} {_risk_pill_html(ui_theme.classify_record_risk(inspected))}"
+                        f"</div>",
+                        unsafe_allow_html=True,
+                    )
+                st.caption(f"**Summary:** {inspected.get('reason', 'N/A')}")
                 render_unified_export_bar(scope="single", audit_id=inspected["id"], key_prefix=f"ov_exp_{inspected['id']}")
 
 
@@ -1011,11 +1020,12 @@ def render_policy_library_view(
     policy_files = [f for f in sorted(os.listdir(POLICIES_DIR)) if os.path.isfile(os.path.join(POLICIES_DIR, f))]
     indexed_docs = set(index_meta.get("documents", [])) if index_meta else set()
 
-    c1, c2, c3, c4 = st.columns(4)
-    c1.metric("Policy Files", len(policy_files))
-    c2.metric("Indexed Documents", len(indexed_docs))
-    c3.metric("Qdrant Vector Points", indexed_points)
-    c4.metric("Vector Dimension", f"{vector_dim or 384}-dim")
+    ui_theme.render_kpi_strip([
+        {"label": "Policy Files", "value": len(policy_files), "desc": "Documents in ./policies", "accent": "#4F83E8", "icon": "docs"},
+        {"label": "Indexed Documents", "value": len(indexed_docs), "desc": "Active in vector collection", "accent": "#10B981", "icon": "check"},
+        {"label": "Qdrant Vector Points", "value": indexed_points, "desc": "512-token chunks stored", "accent": "#35BFCB", "icon": "activity"},
+        {"label": "Vector Dimension", "value": f"{vector_dim or 384}-dim", "desc": "Local BGE embedding space", "accent": "#94A3B8", "icon": "settings"},
+    ])
 
     st.write("")
     u_col, act_col = st.columns([1.4, 1.0], gap="medium")
@@ -1477,7 +1487,7 @@ def render_reports_view():
                 sources_lbl = ", ".join(rec.get("policy_sources") or []) or "All Indexed Policies"
 
                 with st.container(border=True):
-                    st.markdown(
+                    ui_theme.render_html(
                         f"""
                         <div style="display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:8px; margin-bottom:10px;">
                             <span style="font-size:12px; font-weight:700; color:#94A3B8; letter-spacing:0.06em;">AUDIT RECORD #{rec['id']}</span>
@@ -1486,7 +1496,7 @@ def render_reports_view():
                                 {_risk_pill_html(risk_lbl)}
                             </div>
                         </div>
-                        <div style="font-size:16px; font-weight:600; color:#F8FAFC; line-height:1.35; margin-bottom:8px;">
+                        <div style="font-size:16px; font-weight:600; color:#E8EEF7; line-height:1.35; margin-bottom:8px;">
                             {html.escape(rec.get('regulation_title') or 'Compliance Evaluation')}
                         </div>
                         <div class="mi-meta-grid">
@@ -1511,8 +1521,7 @@ def render_reports_view():
                         <div style="font-size:13px; color:#CBD5E1; line-height:1.55;">
                             {html.escape(rec.get('reason') or 'No summary available.')}
                         </div>
-                        """,
-                        unsafe_allow_html=True,
+                        """
                     )
                     if rec.get("recommended_action"):
                         st.markdown("<hr class='mi-divider'>", unsafe_allow_html=True)
@@ -1714,21 +1723,20 @@ def main():
 
     # Sidebar: Branding + 7-Section Navigation + Quick Model & Connection Status
     with st.sidebar:
-        st.markdown(
+        ui_theme.render_html(
             f"""
-            <div class="mi-brand-box">
-                <div style="display:flex; align-items:center; gap:9px;">
-                    {ui_theme.lucide_svg("shield", "#3B82F6", 20)}
+            <div class="grc-brand-wrap">
+                <div class="grc-brand-left">
+                    <div class="grc-brand-icon">{ui_theme.lucide_svg("shield", "#4F83E8", 15)}</div>
                     <div>
-                        <p class="mi-brand-title">AI COMPLIANCE INTELLIGENCE</p>
-                        <p class="mi-brand-sub">Governance &amp; Policy Monitoring</p>
+                        <p class="grc-brand-name">COMPLIANCE INTEL</p>
+                        <p class="grc-brand-sub">Enterprise GRC Platform</p>
                     </div>
                 </div>
-                <span class="mi-version-pill">{APP_VERSION} • Offline Local AI</span>
+                <span class="grc-ver-chip">v2.5</span>
             </div>
-            <div class="mi-nav-label">Workspaces</div>
-            """,
-            unsafe_allow_html=True,
+            <div class="grc-nav-section">Workspaces</div>
+            """
         )
 
         active_nav = st.radio(
@@ -1764,21 +1772,19 @@ def main():
         indexed_points, vector_dim = check_qdrant_status()
         is_index_compatible, compat_msg, index_meta = check_index_compatibility(selected_embed, active_embed_dim)
 
-        # Compact Live Connection Indicators in Sidebar
         ol_dot = "#10B981" if (ollama_reachable and model_available) else ("#F59E0B" if ollama_reachable else "#EF4444")
         qd_dot = "#10B981" if (indexed_points > 0 and is_index_compatible) else "#F59E0B"
         em_dot = "#10B981" if (embed_err is None and embed_model_instance is not None) else "#EF4444"
 
-        st.markdown(
+        ui_theme.render_html(
             f"""
-            <div class="mi-sidebar-conn-card">
-                <div style="font-size:10px; font-weight:700; letter-spacing:0.08em; color:#64748B; margin-bottom:5px;">SYSTEM CONNECTIONS</div>
-                <div class="mi-sidebar-status"><span>Ollama ({html.escape(selected_llm)})</span><span style="color:{ol_dot}; font-weight:600;">● {'Online' if model_available else ('Model Missing' if ollama_reachable else 'Offline')}</span></div>
-                <div class="mi-sidebar-status"><span>Qdrant Vectors</span><span style="color:{qd_dot}; font-weight:600;">● {indexed_points} pts</span></div>
-                <div class="mi-sidebar-status"><span>Embeddings</span><span style="color:{em_dot}; font-weight:600;">● {active_embed_dim or 0}-dim</span></div>
+            <div class="grc-conn-box">
+                <div style="font-size:9.5px; font-weight:600; letter-spacing:0.08em; color:#64748B; margin-bottom:4px;">SYSTEM CONNECTIONS</div>
+                <div class="grc-conn-row"><span>Ollama ({html.escape(selected_llm)})</span><span style="color:{ol_dot}; font-weight:600;">● {'Online' if model_available else ('Missing' if ollama_reachable else 'Offline')}</span></div>
+                <div class="grc-conn-row"><span>Qdrant Vectors</span><span style="color:{qd_dot}; font-weight:600;">● {indexed_points} pts</span></div>
+                <div class="grc-conn-row"><span>Embeddings</span><span style="color:{em_dot}; font-weight:600;">● {active_embed_dim or 0}d</span></div>
             </div>
-            """,
-            unsafe_allow_html=True,
+            """
         )
 
     can_run = check_and_render_readiness(

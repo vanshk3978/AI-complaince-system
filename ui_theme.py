@@ -1,8 +1,14 @@
-"""Midnight Intelligence Enterprise Design System, Lucide Icons & Real Analytics Helpers.
+"""Enterprise GRC Design System, Custom HTML/SVG Visualizations & Real Analytics.
 
-Provides a restrained, sophisticated dark-slate GRC visual system (#0B1120 / #111827 / #151F32 / #1B2940),
-consistent Lucide SVG iconography, Altair dark-theme charts, and deterministic analytics derived strictly
-from SQLite audit records.
+Palette:
+- Near-black navy canvas: #0B0F19
+- Sidebar: #101827
+- Main panels: #151E2E
+- Elevated cards: #1B2638
+- Subtle slate borders: #29364A
+- Primary accent: #4F83E8 | Muted cyan: #35BFCB
+- Primary text: #E8EEF7 | Secondary text: #94A3B8
+- Semantic: Success #10B981 | Warning #F59E0B | Critical #EF4444
 """
 
 import html
@@ -13,27 +19,26 @@ import pandas as pd
 import streamlit as st
 
 
-# --- Midnight Intelligence Palette ---
+# --- Enterprise Dark Palette ---
 PALETTE = {
-    "bg_main": "#0B1120",
-    "bg_sidebar": "#111827",
-    "bg_card": "#151F32",
-    "bg_elevated": "#1B2940",
-    "border_subtle": "rgba(148, 163, 184, 0.14)",
-    "border_mid": "rgba(148, 163, 184, 0.24)",
-    "border_accent": "rgba(59, 130, 246, 0.35)",
-    "primary": "#3B82F6",
-    "cyan": "#22D3EE",
+    "bg_main": "#0B0F19",
+    "bg_sidebar": "#101827",
+    "bg_panel": "#151E2E",
+    "bg_elevated": "#1B2638",
+    "border": "#29364A",
+    "border_soft": "rgba(41, 54, 74, 0.75)",
+    "primary": "#4F83E8",
+    "cyan": "#35BFCB",
     "success": "#10B981",
     "warning": "#F59E0B",
     "critical": "#EF4444",
-    "text_primary": "#F1F5F9",
+    "text_primary": "#E8EEF7",
     "text_secondary": "#94A3B8",
-    "text_body": "#CBD5E1",
+    "text_muted": "#64748B",
 }
 
 
-# --- Lucide-Style Inline SVG Icon System ---
+# --- Crisp Lucide-Style Inline SVG Icons ---
 _LUCIDE_PATHS = {
     "shield": '<path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>',
     "check": '<path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/>',
@@ -52,8 +57,8 @@ _LUCIDE_PATHS = {
 }
 
 
-def lucide_svg(name: str, color: str = "#94A3B8", size: int = 17) -> str:
-    """Return an inline crisp Lucide SVG icon string."""
+def lucide_svg(name: str, color: str = "#94A3B8", size: int = 15) -> str:
+    """Return a clean inline Lucide SVG icon string."""
     inner = _LUCIDE_PATHS.get(name, _LUCIDE_PATHS["shield"])
     return (
         f'<svg xmlns="http://www.w3.org/2000/svg" width="{size}" height="{size}" '
@@ -64,243 +69,394 @@ def lucide_svg(name: str, color: str = "#94A3B8", size: int = 17) -> str:
 
 
 def inject_midnight_theme():
-    """Inject refined Midnight Intelligence enterprise CSS tokens and component styles."""
+    """Inject restrained near-black navy GRC SaaS design tokens and component styles."""
     st.markdown(
         """
         <style>
-        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap');
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap');
 
         :root {
-            --mi-bg: #0B1120;
-            --mi-sidebar: #111827;
-            --mi-card: #151F32;
-            --mi-elevated: #1B2940;
-            --mi-border: rgba(148, 163, 184, 0.14);
-            --mi-border-mid: rgba(148, 163, 184, 0.24);
-            --mi-primary: #3B82F6;
-            --mi-cyan: #22D3EE;
-            --mi-success: #10B981;
-            --mi-warning: #F59E0B;
-            --mi-critical: #EF4444;
-            --mi-text: #F1F5F9;
-            --mi-body: #CBD5E1;
-            --mi-muted: #94A3B8;
+            --grc-bg: #0B0F19;
+            --grc-sidebar: #101827;
+            --grc-panel: #151E2E;
+            --grc-elevated: #1B2638;
+            --grc-border: #29364A;
+            --grc-primary: #4F83E8;
+            --grc-cyan: #35BFCB;
+            --grc-success: #10B981;
+            --grc-warning: #F59E0B;
+            --grc-critical: #EF4444;
+            --grc-text: #E8EEF7;
+            --grc-muted: #94A3B8;
+            --grc-dim: #64748B;
         }
 
         html, body, [data-testid="stAppViewContainer"], .stApp {
             font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif !important;
-            background-color: var(--mi-bg) !important;
-            color: var(--mi-text) !important;
+            background-color: var(--grc-bg) !important;
+            color: var(--grc-text) !important;
             -webkit-font-smoothing: antialiased;
         }
 
-        p, li, span, label {
-            line-height: 1.55;
-        }
-
         [data-testid="stHeader"] {
-            background-color: rgba(11, 17, 32, 0.92) !important;
-            border-bottom: 1px solid var(--mi-border);
+            background-color: rgba(11, 15, 25, 0.9) !important;
+            border-bottom: 1px solid var(--grc-border);
         }
 
-        /* Consistent Workspace Container Spacing */
+        /* Tight, structured canvas container positioned cleanly below Streamlit top bar */
         .block-container {
-            padding-top: 1.25rem !important;
-            padding-bottom: 2.5rem !important;
-            max-width: 1360px !important;
+            padding-top: 2.75rem !important;
+            padding-bottom: 2rem !important;
+            padding-left: 1.75rem !important;
+            padding-right: 1.75rem !important;
+            max-width: 1380px !important;
         }
 
-        /* Sidebar Navigation Architecture */
+        /* Compact Enterprise Sidebar */
         [data-testid="stSidebar"] {
-            background-color: var(--mi-sidebar) !important;
-            border-right: 1px solid var(--mi-border) !important;
+            background-color: var(--grc-sidebar) !important;
+            border-right: 1px solid var(--grc-border) !important;
         }
         [data-testid="stSidebar"] .block-container {
-            padding-top: 1rem !important;
-            padding-left: 0.95rem !important;
-            padding-right: 0.95rem !important;
+            padding-top: 0.85rem !important;
+            padding-left: 0.85rem !important;
+            padding-right: 0.85rem !important;
         }
 
-        .mi-brand-box {
-            padding: 6px 4px 12px 4px;
-            border-bottom: 1px solid var(--mi-border);
-            margin-bottom: 12px;
+        .grc-brand-wrap {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            padding: 4px 2px 10px 2px;
+            border-bottom: 1px solid var(--grc-border);
+            margin-bottom: 10px;
         }
-        .mi-brand-title {
-            font-size: 12px;
+        .grc-brand-left {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+        .grc-brand-icon {
+            width: 26px;
+            height: 26px;
+            border-radius: 6px;
+            background: var(--grc-elevated);
+            border: 1px solid var(--grc-border);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+        .grc-brand-name {
+            font-size: 11.5px;
             font-weight: 700;
-            letter-spacing: 0.06em;
-            color: var(--mi-text);
+            letter-spacing: 0.05em;
+            color: var(--grc-text);
             margin: 0;
-            line-height: 1.25;
+            line-height: 1.2;
         }
-        .mi-brand-sub {
-            font-size: 11px;
-            color: var(--mi-muted);
-            margin: 2px 0 0 0;
-            line-height: 1.3;
-        }
-        .mi-version-pill {
-            display: inline-block;
-            margin-top: 8px;
-            padding: 2px 8px;
+        .grc-brand-sub {
             font-size: 10px;
+            color: var(--grc-muted);
+            margin: 1px 0 0 0;
+            line-height: 1.2;
+        }
+        .grc-ver-chip {
+            font-size: 9.5px;
             font-weight: 600;
-            color: #94A3B8;
-            background: rgba(148, 163, 184, 0.08);
-            border: 1px solid var(--mi-border);
-            border-radius: 999px;
+            color: var(--grc-muted);
+            background: var(--grc-panel);
+            border: 1px solid var(--grc-border);
+            border-radius: 4px;
+            padding: 1px 5px;
         }
-        .mi-nav-label {
-            font-size: 10px;
-            font-weight: 700;
+        .grc-nav-section {
+            font-size: 9.5px;
+            font-weight: 600;
             letter-spacing: 0.09em;
-            color: #64748B;
             text-transform: uppercase;
-            margin: 0 0 6px 6px;
+            color: var(--grc-dim);
+            margin: 2px 0 4px 6px;
         }
 
         /* Sleek Sidebar Radio Navigation */
         [data-testid="stSidebar"] div[role="radiogroup"] {
-            gap: 2px !important;
+            gap: 1px !important;
         }
         [data-testid="stSidebar"] div[role="radiogroup"] > label {
             background: transparent !important;
             border: none !important;
             border-left: 2px solid transparent !important;
             border-radius: 6px !important;
-            padding: 7px 10px !important;
+            padding: 6px 9px !important;
             margin: 0 !important;
             cursor: pointer !important;
-            transition: background-color 0.14s ease, color 0.14s ease !important;
+            transition: background-color 0.12s ease !important;
         }
         [data-testid="stSidebar"] div[role="radiogroup"] > label:hover {
-            background: rgba(148, 163, 184, 0.08) !important;
+            background: rgba(27, 38, 56, 0.75) !important;
         }
         [data-testid="stSidebar"] div[role="radiogroup"] > label[data-checked="true"],
         [data-testid="stSidebar"] div[role="radiogroup"] > label:has(input:checked) {
-            background: rgba(59, 130, 246, 0.11) !important;
-            border-left: 2px solid #3B82F6 !important;
+            background: rgba(79, 131, 232, 0.12) !important;
+            border-left: 2px solid #4F83E8 !important;
         }
         [data-testid="stSidebar"] div[role="radiogroup"] > label > div:first-child {
             display: none !important;
         }
         [data-testid="stSidebar"] div[role="radiogroup"] > label p {
-            font-size: 13px !important;
+            font-size: 12.5px !important;
             font-weight: 500 !important;
-            color: var(--mi-muted) !important;
+            color: var(--grc-muted) !important;
         }
         [data-testid="stSidebar"] div[role="radiogroup"] > label:hover p {
-            color: var(--mi-text) !important;
+            color: var(--grc-text) !important;
         }
         [data-testid="stSidebar"] div[role="radiogroup"] > label:has(input:checked) p {
-            color: #F8FAFC !important;
+            color: #E8EEF7 !important;
             font-weight: 600 !important;
         }
 
-        .mi-sidebar-conn-card {
-            background: #0B1120;
-            border: 1px solid var(--mi-border);
-            border-radius: 8px;
-            padding: 10px 11px;
+        .grc-conn-box {
+            background: var(--grc-bg);
+            border: 1px solid var(--grc-border);
+            border-radius: 7px;
+            padding: 8px 10px;
             margin-top: 8px;
         }
-        .mi-sidebar-status {
-            font-size: 11.5px;
+        .grc-conn-row {
             display: flex;
             align-items: center;
             justify-content: space-between;
-            padding: 3px 0;
-            color: var(--mi-body);
+            font-size: 11px;
+            color: var(--grc-muted);
+            padding: 2px 0;
         }
 
-        /* Restrained Architectural Workspace Header (no loud solid blocks) */
-        .mi-page-header {
-            padding: 4px 0 14px 0;
-            border-bottom: 1px solid var(--mi-border);
-            margin-bottom: 18px;
+        /* Compact Workspace Headers */
+        .grc-page-hdr {
+            padding: 2px 0 12px 0;
+            border-bottom: 1px solid var(--grc-border);
+            margin-bottom: 16px;
         }
-        .mi-page-kicker-row {
+        .grc-kicker {
             display: inline-flex;
             align-items: center;
-            gap: 6px;
-            font-size: 10.5px;
-            font-weight: 700;
-            letter-spacing: 0.09em;
+            gap: 5px;
+            font-size: 10px;
+            font-weight: 600;
+            letter-spacing: 0.08em;
             text-transform: uppercase;
-            color: #22D3EE;
-            margin-bottom: 4px;
+            color: var(--grc-cyan);
+            margin-bottom: 3px;
         }
-        .mi-page-title {
-            font-size: 22px;
-            font-weight: 700;
+        .grc-title {
+            font-size: 20px !important;
+            font-weight: 600 !important;
             letter-spacing: -0.02em;
-            color: #F1F5F9;
+            color: var(--grc-text);
             margin: 0;
             line-height: 1.25;
         }
-        .mi-page-sub {
-            font-size: 13px;
-            color: var(--mi-muted);
-            margin: 4px 0 0 0;
+        .grc-subtitle {
+            font-size: 12.5px;
+            color: var(--grc-muted);
+            margin: 3px 0 0 0;
+        }
+        .grc-ts-pill {
+            display: inline-block;
+            font-size: 11px;
+            color: var(--grc-muted);
+            background: var(--grc-panel);
+            border: 1px solid var(--grc-border);
+            border-radius: 5px;
+            padding: 2px 8px;
+            margin-left: 8px;
+            vertical-align: middle;
         }
 
-        /* Typography Hierarchy inside Main Canvas */
-        h2, h3, h4 {
-            color: var(--mi-text) !important;
-            letter-spacing: -0.015em;
+        /* Custom 4-Column Enterprise KPI Grid (Equal Height Guaranteed) */
+        .grc-kpi-grid {
+            display: grid;
+            grid-template-columns: repeat(4, minmax(0, 1fr));
+            gap: 14px;
+            margin-bottom: 16px;
         }
-        h3 { font-size: 16px !important; font-weight: 600 !important; }
-        h4 { font-size: 14px !important; font-weight: 600 !important; margin-bottom: 0.5rem !important; }
-
-        /* KPI Cards */
-        .mi-kpi-card {
-            background: var(--mi-card);
-            border: 1px solid var(--mi-border);
+        @media (max-width: 980px) {
+            .grc-kpi-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+        }
+        .grc-kpi-card {
+            background: var(--grc-panel);
+            border: 1px solid var(--grc-border);
             border-radius: 10px;
-            padding: 15px 16px 13px 16px;
-            box-shadow: 0 2px 10px rgba(0, 0, 0, 0.16);
-            height: 100%;
+            padding: 14px 16px;
+            display: flex;
+            flex-direction: column;
+            justify-content: space-between;
+            min-height: 108px;
         }
-        .mi-kpi-top {
+        .grc-kpi-head {
             display: flex;
             align-items: center;
             justify-content: space-between;
-            margin-bottom: 8px;
+            gap: 8px;
         }
-        .mi-kpi-label {
+        .grc-kpi-lbl {
             font-size: 11px;
             font-weight: 600;
-            letter-spacing: 0.05em;
-            color: var(--mi-muted);
             text-transform: uppercase;
+            letter-spacing: 0.05em;
+            color: var(--grc-muted);
         }
-        .mi-kpi-value {
-            font-size: 28px;
+        .grc-kpi-icon-badge {
+            width: 26px;
+            height: 26px;
+            border-radius: 6px;
+            background: var(--grc-elevated);
+            border: 1px solid var(--grc-border);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+        .grc-kpi-val {
+            font-size: 26px;
             font-weight: 700;
             font-variant-numeric: tabular-nums;
-            letter-spacing: -0.025em;
-            color: #F8FAFC;
-            line-height: 1.15;
-            margin-bottom: 4px;
+            letter-spacing: -0.02em;
+            color: var(--grc-text);
+            margin: 6px 0 4px 0;
+            line-height: 1.1;
         }
-        .mi-kpi-desc {
-            font-size: 12px;
-            color: var(--mi-muted);
+        .grc-kpi-foot {
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            font-size: 11.5px;
+            color: var(--grc-muted);
         }
-        .mi-kpi-bar {
-            height: 2px;
-            border-radius: 2px;
-            margin-top: 11px;
-            opacity: 0.85;
+        .grc-dot {
+            width: 6px;
+            height: 6px;
+            border-radius: 50%;
+            display: inline-block;
+            flex-shrink: 0;
         }
 
-        /* Section Titles & Structured Surfaces */
-        .mi-section-title {
-            font-size: 13.5px;
+        /* Custom Compliance Health Panel */
+        .grc-card-title {
+            font-size: 13px;
             font-weight: 600;
-            color: #F1F5F9;
-            letter-spacing: 0.01em;
+            color: var(--grc-text);
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            margin-bottom: 12px;
+        }
+        .grc-card-title-left {
+            display: inline-flex;
+            align-items: center;
+            gap: 7px;
+        }
+        .grc-health-top {
+            display: flex;
+            align-items: center;
+            gap: 18px;
+            padding-bottom: 14px;
+            border-bottom: 1px solid var(--grc-border);
+        }
+        .grc-seg-bar {
+            display: flex;
+            height: 7px;
+            width: 100%;
+            background: var(--grc-elevated);
+            border-radius: 999px;
+            overflow: hidden;
+            margin: 12px 0 12px 0;
+        }
+        .grc-ev-row {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            font-size: 12px;
+            padding: 6px 0;
+            border-bottom: 1px solid rgba(41, 54, 74, 0.55);
+        }
+        .grc-ev-row:last-child { border-bottom: none; }
+        .grc-ev-left {
+            display: inline-flex;
+            align-items: center;
+            gap: 7px;
+            color: var(--grc-muted);
+        }
+        .grc-ev-right {
+            font-variant-numeric: tabular-nums;
+            font-weight: 600;
+            color: var(--grc-text);
+        }
+        .grc-ev-sub {
+            font-weight: 400;
+            color: var(--grc-dim);
+            font-size: 11px;
+            margin-left: 4px;
+        }
+
+        /* Custom Enterprise HTML Audit Table */
+        .grc-table-wrap {
+            width: 100%;
+            overflow-x: auto;
+            border: 1px solid var(--grc-border);
+            border-radius: 8px;
+            background: #101827;
+        }
+        .grc-table {
+            width: 100%;
+            border-collapse: collapse;
+            font-size: 12.5px;
+        }
+        .grc-table th {
+            text-align: left;
+            padding: 9px 12px;
+            font-size: 10.5px;
+            font-weight: 600;
+            text-transform: uppercase;
+            letter-spacing: 0.06em;
+            color: var(--grc-muted);
+            background: var(--grc-elevated);
+            border-bottom: 1px solid var(--grc-border);
+            white-space: nowrap;
+        }
+        .grc-table td {
+            padding: 9px 12px;
+            color: var(--grc-text);
+            border-bottom: 1px solid rgba(41, 54, 74, 0.6);
+            vertical-align: middle;
+        }
+        .grc-table tr:last-child td { border-bottom: none; }
+        .grc-table tbody tr:hover { background: rgba(27, 38, 56, 0.65); }
+
+        /* Semantic Badges */
+        .mi-pill {
+            display: inline-flex;
+            align-items: center;
+            gap: 4px;
+            padding: 2px 8px;
+            border-radius: 999px;
+            font-size: 10px;
+            font-weight: 600;
+            letter-spacing: 0.04em;
+            text-transform: uppercase;
+            white-space: nowrap;
+        }
+        .mi-pill-ok { background: rgba(16, 185, 129, 0.12); color: #10B981; border: 1px solid rgba(16, 185, 129, 0.3); }
+        .mi-pill-fail { background: rgba(239, 68, 68, 0.12); color: #EF4444; border: 1px solid rgba(239, 68, 68, 0.3); }
+        .mi-pill-warn { background: rgba(245, 158, 11, 0.12); color: #F59E0B; border: 1px solid rgba(245, 158, 11, 0.3); }
+        .mi-pill-info { background: rgba(79, 131, 232, 0.12); color: #6E9DF0; border: 1px solid rgba(79, 131, 232, 0.32); }
+        .mi-pill-cyan { background: rgba(53, 191, 203, 0.10); color: #35BFCB; border: 1px solid rgba(53, 191, 203, 0.28); }
+
+        /* Reusable Surface & Widget Chrome Overrides */
+        .mi-section-title {
+            font-size: 13px;
+            font-weight: 600;
+            color: var(--grc-text);
             margin: 0 0 10px 0;
             display: flex;
             align-items: center;
@@ -309,208 +465,163 @@ def inject_midnight_theme():
         .mi-step-badge {
             display: inline-block;
             font-size: 10px;
-            font-weight: 700;
+            font-weight: 600;
             letter-spacing: 0.08em;
-            color: #3B82F6;
-            background: rgba(59, 130, 246, 0.10);
-            border: 1px solid rgba(59, 130, 246, 0.28);
+            color: #4F83E8;
+            background: rgba(79, 131, 232, 0.10);
+            border: 1px solid rgba(79, 131, 232, 0.28);
             border-radius: 5px;
-            padding: 2px 8px;
+            padding: 2px 7px;
             margin-bottom: 8px;
         }
         .mi-callout {
-            background: #111827;
-            border: 1px solid var(--mi-border);
-            border-left: 3px solid #3B82F6;
+            background: var(--grc-sidebar);
+            border: 1px solid var(--grc-border);
+            border-left: 3px solid #4F83E8;
             border-radius: 8px;
-            padding: 10px 14px;
-            font-size: 12.5px;
-            color: var(--mi-body);
-            margin-bottom: 14px;
+            padding: 9px 13px;
+            font-size: 12px;
+            color: var(--grc-muted);
+            margin-bottom: 12px;
             display: flex;
             align-items: center;
-            gap: 9px;
-        }
-        .mi-elevated-panel {
-            background: var(--mi-elevated);
-            border: 1px solid var(--mi-border-mid);
-            border-radius: 10px;
-            padding: 14px 16px;
-            margin-bottom: 12px;
+            gap: 8px;
         }
         .mi-meta-grid {
             display: grid;
             grid-template-columns: repeat(2, minmax(0, 1fr));
             gap: 10px;
-            background: #111827;
-            border: 1px solid var(--mi-border);
+            background: var(--grc-sidebar);
+            border: 1px solid var(--grc-border);
             border-radius: 8px;
             padding: 10px 12px;
             margin: 10px 0 12px 0;
         }
         .mi-meta-item-lbl {
-            font-size: 10.5px;
+            font-size: 10px;
             font-weight: 600;
             letter-spacing: 0.05em;
             text-transform: uppercase;
-            color: #64748B;
+            color: var(--grc-dim);
         }
         .mi-meta-item-val {
             font-size: 12.5px;
             font-weight: 500;
-            color: #E2E8F0;
+            color: var(--grc-text);
             margin-top: 2px;
         }
 
-        /* Status & Risk Pills */
-        .mi-pill {
-            display: inline-flex;
-            align-items: center;
-            gap: 4px;
-            padding: 2px 8px;
-            border-radius: 999px;
-            font-size: 10.5px;
-            font-weight: 600;
-            letter-spacing: 0.04em;
-            text-transform: uppercase;
-            white-space: nowrap;
-        }
-        .mi-pill-ok { background: rgba(16, 185, 129, 0.12); color: #10B981; border: 1px solid rgba(16, 185, 129, 0.32); }
-        .mi-pill-fail { background: rgba(239, 68, 68, 0.12); color: #EF4444; border: 1px solid rgba(239, 68, 68, 0.32); }
-        .mi-pill-warn { background: rgba(245, 158, 11, 0.12); color: #F59E0B; border: 1px solid rgba(245, 158, 11, 0.32); }
-        .mi-pill-info { background: rgba(59, 130, 246, 0.12); color: #60A5FA; border: 1px solid rgba(59, 130, 246, 0.32); }
-        .mi-pill-cyan { background: rgba(34, 211, 238, 0.10); color: #22D3EE; border: 1px solid rgba(34, 211, 238, 0.28); }
-
-        /* Borders & Containers */
         [data-testid="stVerticalBlockBorderWrapper"] {
-            background-color: var(--mi-card) !important;
-            border: 1px solid var(--mi-border) !important;
+            background-color: var(--grc-panel) !important;
+            border: 1px solid var(--grc-border) !important;
             border-radius: 10px !important;
         }
 
-        /* Metrics */
         [data-testid="stMetric"] {
-            background-color: #111827 !important;
-            border: 1px solid var(--mi-border) !important;
+            background-color: var(--grc-sidebar) !important;
+            border: 1px solid var(--grc-border) !important;
             border-radius: 8px !important;
-            padding: 10px 12px !important;
+            padding: 9px 12px !important;
         }
         [data-testid="stMetricLabel"] p {
-            font-size: 11px !important;
+            font-size: 10.5px !important;
             font-weight: 600 !important;
             text-transform: uppercase !important;
             letter-spacing: 0.04em !important;
-            color: var(--mi-muted) !important;
+            color: var(--grc-muted) !important;
         }
         [data-testid="stMetricValue"] {
-            font-size: 20px !important;
+            font-size: 19px !important;
             font-weight: 700 !important;
             font-variant-numeric: tabular-nums !important;
-            color: #F8FAFC !important;
+            color: var(--grc-text) !important;
         }
 
-        /* Tabs */
         .stTabs [data-baseweb="tab-list"] {
-            gap: 6px;
-            border-bottom: 1px solid var(--mi-border);
-            padding-bottom: 0;
+            gap: 4px;
+            border-bottom: 1px solid var(--grc-border);
             margin-bottom: 14px;
         }
         .stTabs [data-baseweb="tab"] {
-            background-color: transparent !important;
+            background: transparent !important;
             border: none !important;
             border-bottom: 2px solid transparent !important;
-            padding: 8px 14px !important;
-            font-size: 13px !important;
+            padding: 7px 13px !important;
+            font-size: 12.5px !important;
             font-weight: 500 !important;
-            color: var(--mi-muted) !important;
-        }
-        .stTabs [data-baseweb="tab"]:hover {
-            color: var(--mi-text) !important;
+            color: var(--grc-muted) !important;
         }
         .stTabs [aria-selected="true"] {
-            color: #F8FAFC !important;
+            color: var(--grc-text) !important;
             font-weight: 600 !important;
-            border-bottom: 2px solid #3B82F6 !important;
+            border-bottom: 2px solid #4F83E8 !important;
         }
 
-        /* Inputs, Selectboxes, Textareas, File Uploaders, Expanders */
         textarea, input {
-            background-color: #0F172A !important;
-            border: 1px solid var(--mi-border-mid) !important;
-            color: #F1F5F9 !important;
-            border-radius: 8px !important;
+            background-color: var(--grc-bg) !important;
+            border: 1px solid var(--grc-border) !important;
+            color: var(--grc-text) !important;
+            border-radius: 7px !important;
             font-size: 13px !important;
         }
         textarea:focus, input:focus {
-            border-color: #3B82F6 !important;
-            box-shadow: 0 0 0 1px #3B82F6 !important;
+            border-color: #4F83E8 !important;
+            box-shadow: 0 0 0 1px #4F83E8 !important;
         }
         [data-baseweb="select"] > div {
-            background-color: #0F172A !important;
-            border: 1px solid var(--mi-border-mid) !important;
-            border-radius: 8px !important;
-            color: #F1F5F9 !important;
-            font-size: 13px !important;
+            background-color: var(--grc-bg) !important;
+            border: 1px solid var(--grc-border) !important;
+            border-radius: 7px !important;
+            color: var(--grc-text) !important;
+            font-size: 12.5px !important;
         }
         [data-testid="stFileUploaderDropzone"] {
-            background-color: #111827 !important;
-            border: 1px dashed rgba(148, 163, 184, 0.30) !important;
-            border-radius: 10px !important;
-            padding: 14px !important;
-        }
-        [data-testid="stFileUploaderDropzone"]:hover {
-            border-color: #3B82F6 !important;
+            background-color: var(--grc-sidebar) !important;
+            border: 1px dashed var(--grc-border) !important;
+            border-radius: 8px !important;
         }
         [data-testid="stExpander"] {
-            background-color: var(--mi-card) !important;
-            border: 1px solid var(--mi-border) !important;
-            border-radius: 10px !important;
-        }
-        [data-testid="stExpander"] summary p {
-            font-size: 13px !important;
-            font-weight: 600 !important;
-            color: #E2E8F0 !important;
+            background-color: var(--grc-panel) !important;
+            border: 1px solid var(--grc-border) !important;
+            border-radius: 8px !important;
         }
 
-        /* Primary vs Secondary Buttons & Downloads */
         div.stButton > button, div.stDownloadButton > button {
-            border-radius: 8px !important;
+            border-radius: 7px !important;
             font-weight: 600 !important;
-            font-size: 13px !important;
-            padding: 0.5rem 0.95rem !important;
-            transition: background-color 0.14s ease, border-color 0.14s ease !important;
+            font-size: 12.5px !important;
+            padding: 0.44rem 0.85rem !important;
+            transition: background-color 0.12s ease, border-color 0.12s ease !important;
         }
         div.stButton > button[kind="primary"],
         div.stDownloadButton > button[kind="primary"] {
-            background-color: #3B82F6 !important;
-            border: 1px solid #3B82F6 !important;
+            background-color: #4F83E8 !important;
+            border: 1px solid #4F83E8 !important;
             color: #FFFFFF !important;
         }
         div.stButton > button[kind="primary"]:hover,
         div.stDownloadButton > button[kind="primary"]:hover {
-            background-color: #2563EB !important;
-            border-color: #2563EB !important;
+            background-color: #3E72D6 !important;
+            border-color: #3E72D6 !important;
         }
         div.stButton > button[kind="secondary"],
         div.stDownloadButton > button[kind="secondary"],
         div.stDownloadButton > button:not([kind="primary"]) {
-            background-color: #1B2940 !important;
-            border: 1px solid var(--mi-border-mid) !important;
-            color: #E2E8F0 !important;
+            background-color: var(--grc-elevated) !important;
+            border: 1px solid var(--grc-border) !important;
+            color: var(--grc-text) !important;
         }
         div.stButton > button[kind="secondary"]:hover,
         div.stDownloadButton > button[kind="secondary"]:hover,
         div.stDownloadButton > button:not([kind="primary"]):hover {
-            background-color: #22324D !important;
-            border-color: rgba(59, 130, 246, 0.55) !important;
-            color: #FFFFFF !important;
+            background-color: #223047 !important;
+            border-color: #4F83E8 !important;
         }
 
         .mi-divider {
             border: none;
-            border-top: 1px solid var(--mi-border);
-            margin: 12px 0;
+            border-top: 1px solid var(--grc-border);
+            margin: 10px 0;
         }
         </style>
         """,
@@ -518,51 +629,197 @@ def inject_midnight_theme():
     )
 
 
-def render_page_header(kicker: str, title: str, subtitle: str, icon_name: str = "shield"):
-    """Render compact, refined Midnight Intelligence workspace header without loud colored blocks."""
-    st.markdown(
+def compact_html(raw_html: str) -> str:
+    """Strip leading indentation per line so Streamlit Markdown never parses HTML as <pre><code>."""
+    return "\n".join(line.lstrip() for line in raw_html.splitlines() if line.strip())
+
+
+def render_html(raw_html: str):
+    """Render compact HTML cleanly without Streamlit Markdown indentation bugs."""
+    st.markdown(compact_html(raw_html), unsafe_allow_html=True)
+
+
+def render_page_header(kicker: str, title: str, subtitle: str, icon_name: str = "shield", badge_text: str = ""):
+    """Render compact, restrained GRC workspace header."""
+    badge_html = f'<span class="grc-ts-pill">{html.escape(badge_text)}</span>' if badge_text else ""
+    render_html(
         f"""
-        <div class="mi-page-header">
-            <div class="mi-page-kicker-row">
-                {lucide_svg(icon_name, color="#22D3EE", size=14)}
+        <div class="grc-page-hdr">
+            <div class="grc-kicker">
+                {lucide_svg(icon_name, color="#35BFCB", size=13)}
                 <span>{html.escape(kicker)}</span>
             </div>
-            <h1 class="mi-page-title">{html.escape(title)}</h1>
-            <p class="mi-page-sub">{html.escape(subtitle)}</p>
+            <div class="grc-title">{html.escape(title)}{badge_html}</div>
+            <p class="grc-subtitle">{html.escape(subtitle)}</p>
         </div>
-        """,
-        unsafe_allow_html=True,
+        """
     )
 
 
-def render_callout_notice(text: str, accent: str = "#3B82F6", icon_name: str = "info"):
+def render_callout_notice(text: str, accent: str = "#4F83E8", icon_name: str = "info"):
     """Render a compact restrained governance notice bar."""
-    st.markdown(
+    render_html(
         f"""
         <div class="mi-callout" style="border-left-color: {accent};">
-            {lucide_svg(icon_name, color=accent, size=16)}
+            {lucide_svg(icon_name, color=accent, size=15)}
             <span>{html.escape(text)}</span>
         </div>
-        """,
-        unsafe_allow_html=True,
+        """
     )
+
+
+def render_kpi_strip(cards: List[Dict[str, Any]]):
+    """Render 4 equal-height KPI cards inside a single CSS grid for uniform enterprise alignment."""
+    items_html = []
+    for c in cards:
+        items_html.append(
+            f'<div class="grc-kpi-card">'
+            f'<div class="grc-kpi-head">'
+            f'<span class="grc-kpi-lbl">{html.escape(str(c["label"]))}</span>'
+            f'<span class="grc-kpi-icon-badge">{lucide_svg(c["icon"], color=c["accent"], size=14)}</span>'
+            f'</div>'
+            f'<div class="grc-kpi-val">{html.escape(str(c["value"]))}</div>'
+            f'<div class="grc-kpi-foot">'
+            f'<span class="grc-dot" style="background:{c["accent"]};"></span>'
+            f'<span>{html.escape(str(c["desc"]))}</span>'
+            f'</div>'
+            f'</div>'
+        )
+    render_html(f'<div class="grc-kpi-grid">{"".join(items_html)}</div>')
 
 
 def render_kpi_card(symbol_title: str, value: Any, description: str, accent_color: str, icon_name: str):
-    """Render a crisp enterprise KPI card with icon and restrained indicator bar."""
-    st.markdown(
+    """Single KPI card helper preserved for compatibility."""
+    render_kpi_strip([{"label": symbol_title, "value": value, "desc": description, "accent": accent_color, "icon": icon_name}])
+
+
+def render_compliance_health_widget(health_stats: Dict[str, Any], analytics: Dict[str, Any]):
+    """Render compact circular SVG health ring + segmented evidence breakdown inside one card."""
+    score = float(health_stats.get("health_score_pct", 0.0))
+    rating_lbl = str(health_stats.get("rating_label", "UNTESTED"))
+    rating_col = str(health_stats.get("rating_color", "#94A3B8"))
+
+    radius = 42
+    circ = 2 * 3.14159265 * radius
+    clamped = max(0.0, min(100.0, score))
+    dash_filled = (clamped / 100.0) * circ
+    dash_empty = circ - dash_filled
+
+    ver_pct = analytics["verified_pct"]
+    part_pct = analytics["partial_pct"]
+    unver_pct = analytics["unverified_pct"]
+
+    evaluated = analytics["compliant_audits"] + analytics["non_compliant_audits"]
+    insufficient = analytics["insufficient_audits"]
+
+    render_html(
         f"""
-        <div class="mi-kpi-card">
-            <div class="mi-kpi-top">
-                <span class="mi-kpi-label">{html.escape(symbol_title)}</span>
-                {lucide_svg(icon_name, color=accent_color, size=16)}
+        <div>
+            <div class="grc-card-title">
+                <span class="grc-card-title-left">
+                    {lucide_svg("shield", "#35BFCB", 15)}
+                    <span>Compliance Health &amp; Evidence Integrity</span>
+                </span>
+                <span style="font-size:11px; color:#94A3B8; font-weight:500;">{analytics['total_findings_analysed']} findings</span>
             </div>
-            <div class="mi-kpi-value">{html.escape(str(value))}</div>
-            <div class="mi-kpi-desc">{html.escape(description)}</div>
-            <div class="mi-kpi-bar" style="background:{accent_color};"></div>
+            <div class="grc-health-top">
+                <svg width="100" height="100" viewBox="0 0 104 104" style="flex-shrink:0;">
+                    <circle cx="52" cy="52" r="{radius}" fill="none" stroke="#1B2638" stroke-width="9" />
+                    <circle cx="52" cy="52" r="{radius}" fill="none" stroke="{rating_col}" stroke-width="9"
+                        stroke-linecap="round"
+                        stroke-dasharray="{dash_filled:.2f} {dash_empty:.2f}"
+                        transform="rotate(-90 52 52)" />
+                    <text x="52" y="50" text-anchor="middle" fill="#E8EEF7" font-size="18" font-weight="700" font-family="Inter, sans-serif">{score}%</text>
+                    <text x="52" y="64" text-anchor="middle" fill="#64748B" font-size="8.5" font-weight="600" letter-spacing="0.06em" font-family="Inter, sans-serif">HEALTH</text>
+                </svg>
+                <div style="min-width:0;">
+                    <div style="font-size:11px; font-weight:700; color:{rating_col}; letter-spacing:0.05em; text-transform:uppercase;">
+                        {html.escape(rating_lbl)}
+                    </div>
+                    <div style="font-size:12px; color:#94A3B8; margin-top:4px; line-height:1.45;">
+                        Evaluated audits: <strong style="color:#E8EEF7;">{evaluated}</strong><br/>
+                        Inconclusive: <strong style="color:#E8EEF7;">{insufficient}</strong>
+                    </div>
+                </div>
+            </div>
+            <div class="grc-seg-bar" title="Evidence Distribution">
+                <div style="width:{ver_pct}%; background:#10B981;"></div>
+                <div style="width:{part_pct}%; background:#F59E0B;"></div>
+                <div style="width:{unver_pct}%; background:#EF4444;"></div>
+            </div>
+            <div>
+                <div class="grc-ev-row">
+                    <span class="grc-ev-left"><span class="grc-dot" style="background:#10B981;"></span>Verified Evidence</span>
+                    <span class="grc-ev-right">{ver_pct}% <span class="grc-ev-sub">({analytics['verified_count']})</span></span>
+                </div>
+                <div class="grc-ev-row">
+                    <span class="grc-ev-left"><span class="grc-dot" style="background:#F59E0B;"></span>Partial Evidence</span>
+                    <span class="grc-ev-right">{part_pct}% <span class="grc-ev-sub">({analytics['partial_count']})</span></span>
+                </div>
+                <div class="grc-ev-row">
+                    <span class="grc-ev-left"><span class="grc-dot" style="background:#EF4444;"></span>Unverified Evidence</span>
+                    <span class="grc-ev-right">{unver_pct}% <span class="grc-ev-sub">({analytics['unverified_count']})</span></span>
+                </div>
+            </div>
         </div>
-        """,
-        unsafe_allow_html=True,
+        """
+    )
+
+
+def render_audit_activity_table(records: List[Dict[str, Any]], max_rows: int = 8):
+    """Render styled HTML enterprise GRC table for recent audit activity."""
+    rows_html = []
+    for r in records[:max_rows]:
+        status = str(r.get("status", "INSUFFICIENT_EVIDENCE")).upper()
+        risk = classify_record_risk(r)
+
+        if status == "COMPLIANT":
+            st_badge = '<span class="mi-pill mi-pill-ok">✓ Compliant</span>'
+        elif status == "NON_COMPLIANT":
+            st_badge = '<span class="mi-pill mi-pill-fail">✕ Non-Compliant</span>'
+        else:
+            st_badge = '<span class="mi-pill mi-pill-warn">⚠ Insufficient</span>'
+
+        if risk == "CRITICAL":
+            rk_badge = '<span class="mi-pill mi-pill-fail">Critical</span>'
+        elif risk == "HIGH":
+            rk_badge = '<span class="mi-pill mi-pill-warn">High</span>'
+        elif risk == "MEDIUM":
+            rk_badge = '<span class="mi-pill mi-pill-info">Medium</span>'
+        else:
+            rk_badge = '<span class="mi-pill mi-pill-ok">Low</span>'
+
+        doc_title = html.escape((r.get("regulation_title") or "Compliance Check")[:68])
+        ts_val = html.escape(str(r.get("timestamp", "")))
+        rows_html.append(
+            f'<tr>'
+            f'<td style="font-weight:600; color:#94A3B8; font-variant-numeric:tabular-nums;">#{r["id"]}</td>'
+            f'<td style="font-weight:500; color:#E8EEF7;">{doc_title}</td>'
+            f'<td style="color:#94A3B8; font-variant-numeric:tabular-nums; white-space:nowrap;">{ts_val}</td>'
+            f'<td>{st_badge}</td>'
+            f'<td>{rk_badge}</td>'
+            f'</tr>'
+        )
+
+    render_html(
+        f"""
+        <div class="grc-table-wrap">
+            <table class="grc-table">
+                <thead>
+                    <tr>
+                        <th style="width:70px;">Audit ID</th>
+                        <th>Document / Regulation</th>
+                        <th style="width:155px;">Date</th>
+                        <th style="width:135px;">Status</th>
+                        <th style="width:105px;">Risk</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {"".join(rows_html)}
+                </tbody>
+            </table>
+        </div>
+        """
     )
 
 
@@ -679,77 +936,163 @@ def compute_dashboard_analytics(records: List[Dict[str, Any]], health_stats: Dic
     }
 
 
-# --- Midnight Intelligence Altair Charts ---
+# --- Coordinated Muted Enterprise Altair Charts ---
 
-def build_risk_distribution_chart(risk_counts: Dict[str, int]) -> alt.Chart:
-    """Build clean Midnight Intelligence horizontal bar chart for risk distribution."""
+def build_risk_distribution_chart(risk_counts: Dict[str, int], height: int = 242) -> alt.Chart:
+    """Coordinated muted risk distribution bar chart with zero excess decoration."""
     df = pd.DataFrame([
-        {"Risk Level": "Critical", "Count": risk_counts.get("CRITICAL", 0), "Order": 1},
-        {"Risk Level": "High", "Count": risk_counts.get("HIGH", 0), "Order": 2},
-        {"Risk Level": "Medium", "Count": risk_counts.get("MEDIUM", 0), "Order": 3},
-        {"Risk Level": "Low", "Count": risk_counts.get("LOW", 0), "Order": 4},
+        {"Risk": "Critical", "Count": risk_counts.get("CRITICAL", 0), "Order": 1},
+        {"Risk": "High", "Count": risk_counts.get("HIGH", 0), "Order": 2},
+        {"Risk": "Medium", "Count": risk_counts.get("MEDIUM", 0), "Order": 3},
+        {"Risk": "Low", "Count": risk_counts.get("LOW", 0), "Order": 4},
     ])
     color_scale = alt.Scale(
         domain=["Critical", "High", "Medium", "Low"],
-        range=["#EF4444", "#F59E0B", "#3B82F6", "#10B981"],
+        range=["#D9534F", "#E09F3E", "#4F83E8", "#2E9F75"],
     )
     return (
         alt.Chart(df)
-        .mark_bar(cornerRadiusEnd=4, height=20)
+        .mark_bar(cornerRadiusEnd=3, height=18)
         .encode(
-            x=alt.X("Count:Q", title="Audit Count", axis=alt.Axis(tickMinStep=1, gridColor="#1E293B", labelColor="#94A3B8", titleColor="#94A3B8")),
-            y=alt.Y("Risk Level:N", sort=alt.SortField("Order"), title=None, axis=alt.Axis(labelColor="#CBD5E1", labelFontSize=12)),
-            color=alt.Color("Risk Level:N", scale=color_scale, legend=alt.Legend(title=None, labelColor="#CBD5E1", orient="bottom")),
-            tooltip=["Risk Level", "Count"],
+            x=alt.X(
+                "Count:Q",
+                title="Audits",
+                axis=alt.Axis(
+                    tickMinStep=1,
+                    format="d",
+                    gridColor="#212E42",
+                    domainColor="#29364A",
+                    tickColor="#29364A",
+                    labelColor="#94A3B8",
+                    titleColor="#64748B",
+                    titleFontSize=10.5,
+                ),
+            ),
+            y=alt.Y(
+                "Risk:N",
+                sort=alt.SortField("Order"),
+                title=None,
+                axis=alt.Axis(
+                    domain=False,
+                    tickSize=0,
+                    labelColor="#CBD5E1",
+                    labelFontSize=11.5,
+                    labelOverlap=False,
+                    labelPadding=6,
+                ),
+            ),
+            color=alt.Color(
+                "Risk:N",
+                scale=color_scale,
+                legend=alt.Legend(
+                    title=None,
+                    labelColor="#94A3B8",
+                    labelFontSize=10.5,
+                    orient="bottom",
+                    direction="horizontal",
+                    columns=4,
+                    symbolType="circle",
+                    symbolSize=55,
+                ),
+            ),
+            tooltip=["Risk", "Count"],
         )
-        .properties(height=180)
-        .configure_view(strokeWidth=0, fill="#151F32")
-        .configure(background="#151F32")
+        .properties(height=height)
+        .configure_view(strokeWidth=0, fill="#151E2E")
+        .configure(background="#151E2E", padding={"left": 4, "right": 8, "top": 6, "bottom": 4})
     )
 
 
-def build_trend_chart(trend_rows: List[Dict[str, Any]]) -> alt.Chart:
-    """Build chronological audit posture trend chart from persisted DB entries."""
-    df = pd.DataFrame(trend_rows)
+def build_trend_chart(trend_rows: List[Dict[str, Any]], height: int = 242) -> alt.Chart:
+    """Coordinated chronological compliance posture chart across persisted DB audits."""
+    label_map = {
+        "COMPLIANT": "Compliant",
+        "INSUFFICIENT_EVIDENCE": "Insufficient",
+        "NON_COMPLIANT": "Non-Compliant",
+    }
+    mapped_rows = [
+        {**row, "Verdict": label_map.get(str(row.get("Status", "")).upper(), "Insufficient")}
+        for row in trend_rows
+    ]
+    df = pd.DataFrame(mapped_rows)
     status_scale = alt.Scale(
-        domain=["COMPLIANT", "INSUFFICIENT_EVIDENCE", "NON_COMPLIANT"],
-        range=["#10B981", "#F59E0B", "#EF4444"],
+        domain=["Compliant", "Insufficient", "Non-Compliant"],
+        range=["#2E9F75", "#E09F3E", "#D9534F"],
     )
     base = alt.Chart(df).encode(
-        x=alt.X("Audit ID:N", sort=alt.SortField("id_num"), title="Audit Sequence", axis=alt.Axis(labelColor="#94A3B8", titleColor="#94A3B8")),
-        y=alt.Y("Score Value:Q", scale=alt.Scale(domain=[0, 110]), title="Compliance Index", axis=alt.Axis(gridColor="#1E293B", labelColor="#94A3B8", titleColor="#94A3B8")),
+        x=alt.X(
+            "Audit ID:N",
+            sort=alt.SortField("id_num"),
+            title="Audit Run",
+            axis=alt.Axis(
+                domainColor="#29364A",
+                tickColor="#29364A",
+                labelColor="#94A3B8",
+                titleColor="#64748B",
+                titleFontSize=10.5,
+                labelAngle=0,
+            ),
+        ),
+        y=alt.Y(
+            "Score Value:Q",
+            scale=alt.Scale(domain=[-5, 110]),
+            title="Posture Score",
+            axis=alt.Axis(
+                values=[0, 50, 100],
+                gridColor="#212E42",
+                domain=False,
+                tickSize=0,
+                labelColor="#94A3B8",
+                titleColor="#64748B",
+                titleFontSize=10.5,
+            ),
+        ),
     )
-    line = base.mark_line(color="#3B82F6", strokeWidth=2.0)
-    points = base.mark_circle(size=80, opacity=0.95).encode(
-        color=alt.Color("Status:N", scale=status_scale, legend=alt.Legend(title=None, labelColor="#CBD5E1", orient="bottom")),
-        tooltip=["Audit ID", "Timestamp", "Status", "Risk"],
+    area = base.mark_area(color="#4F83E8", opacity=0.09)
+    line = base.mark_line(color="#4F83E8", strokeWidth=1.8)
+    points = base.mark_circle(size=68, opacity=0.95).encode(
+        color=alt.Color(
+            "Verdict:N",
+            scale=status_scale,
+            legend=alt.Legend(
+                title=None,
+                labelColor="#94A3B8",
+                labelFontSize=10.5,
+                orient="bottom",
+                direction="horizontal",
+                columns=3,
+                symbolType="circle",
+                symbolSize=55,
+            ),
+        ),
+        tooltip=["Audit ID", "Timestamp", "Verdict", "Risk"],
     )
     return (
-        (line + points)
-        .properties(height=180)
-        .configure_view(strokeWidth=0, fill="#151F32")
-        .configure(background="#151F32")
+        (area + line + points)
+        .properties(height=height)
+        .configure_view(strokeWidth=0, fill="#151E2E")
+        .configure(background="#151E2E", padding={"left": 4, "right": 8, "top": 6, "bottom": 4})
     )
 
 
-def build_evidence_quality_chart(analytics: Dict[str, Any]) -> alt.Chart:
-    """Build clean Evidence Verification quality chart."""
+def build_evidence_quality_chart(analytics: Dict[str, Any], height: int = 195) -> alt.Chart:
+    """Clean Evidence Verification breakdown chart."""
     df = pd.DataFrame([
         {"Tier": "Verified", "Count": analytics["verified_count"], "Percent": analytics["verified_pct"]},
         {"Tier": "Partial", "Count": analytics["partial_count"], "Percent": analytics["partial_pct"]},
         {"Tier": "Unverified", "Count": analytics["unverified_count"], "Percent": analytics["unverified_pct"]},
     ])
-    scale = alt.Scale(domain=["Verified", "Partial", "Unverified"], range=["#10B981", "#F59E0B", "#EF4444"])
+    scale = alt.Scale(domain=["Verified", "Partial", "Unverified"], range=["#2E9F75", "#E09F3E", "#D9534F"])
     return (
         alt.Chart(df)
-        .mark_bar(cornerRadiusTopLeft=4, cornerRadiusTopRight=4, width=36)
+        .mark_bar(cornerRadiusTopLeft=3, cornerRadiusTopRight=3, width=32)
         .encode(
-            x=alt.X("Tier:N", title=None, axis=alt.Axis(labelColor="#CBD5E1", labelAngle=0)),
-            y=alt.Y("Count:Q", title="Citations", axis=alt.Axis(tickMinStep=1, gridColor="#1E293B", labelColor="#94A3B8", titleColor="#94A3B8")),
+            x=alt.X("Tier:N", title=None, axis=alt.Axis(domainColor="#29364A", tickSize=0, labelColor="#CBD5E1", labelAngle=0)),
+            y=alt.Y("Count:Q", title="Citations", axis=alt.Axis(tickMinStep=1, gridColor="#212E42", domain=False, tickSize=0, labelColor="#94A3B8", titleColor="#64748B")),
             color=alt.Color("Tier:N", scale=scale, legend=None),
             tooltip=["Tier", "Count", "Percent"],
         )
-        .properties(height=180)
-        .configure_view(strokeWidth=0, fill="#151F32")
-        .configure(background="#151F32")
+        .properties(height=height)
+        .configure_view(strokeWidth=0, fill="#151E2E")
+        .configure(background="#151E2E")
     )
