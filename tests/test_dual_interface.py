@@ -1,0 +1,415 @@
+"""Regression and integration tests for Beginner Mode & Advanced Mode dual interface."""
+
+import json
+import os
+import shutil
+import sys
+import tempfile
+import unittest
+from types import SimpleNamespace
+from unittest.mock import patch
+
+sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..")))
+
+from streamlit.testing.v1 import AppTest
+
+import ai_studio_code
+import audit_db
+import compliance_core
+
+
+class TestDualInterfaceExperience(unittest.TestCase):
+    """Comprehensive verification across Beginner Mode, Advanced Mode, persistence, exports, and edge states."""
+
+    def setUp(self):
+        self.temp_dir = tempfile.mkdtemp(prefix="dual_ui_test_")
+        self.orig_db_path = audit_db.DEFAULT_DB_PATH
+        self.db_path = os.path.join(self.temp_dir, "test_dual.db")
+        audit_db.DEFAULT_DB_PATH = self.db_path
+
+        # Backup real .env if present so AppTest mode writes never leave side effects
+        self.env_path = ai_studio_code.ENV_FILE_PATH
+        self._had_env = os.path.exists(self.env_path)
+        self._orig_env_bytes = None
+        if self._had_env:
+            with open(self.env_path, "rb") as f:
+                self._orig_env_bytes = f.read()
+        self._orig_env_var = os.environ.pop(ai_studio_code.UI_INTERFACE_MODE_ENV_KEY, None)
+
+        # Ensure clean first-launch .env without UI_INTERFACE_MODE
+        if self._had_env:
+            lines = [
+                ln for ln in self._orig_env_bytes.decode("utf-8").splitlines(True)
+                if not ln.strip().startswith(f"{ai_studio_code.UI_INTERFACE_MODE_ENV_KEY}=")
+            ]
+            with open(self.env_path, "w", encoding="utf-8") as f:
+                f.writelines(lines)
+
+    def tearDown(self):
+        audit_db.DEFAULT_DB_PATH = self.orig_db_path
+        if self._had_env and self._orig_env_bytes is not None:
+            with open(self.env_path, "wb") as f:
+                f.write(self._orig_env_bytes)
+        elif not self._had_env and os.path.exists(self.env_path):
+            os.remove(self.env_path)
+
+        if self._orig_env_var is not None:
+            os.environ[ai_studio_code.UI_INTERFACE_MODE_ENV_KEY] = self._orig_env_var
+        else:
+            os.environ.pop(ai_studio_code.UI_INTERFACE_MODE_ENV_KEY, None)
+
+        shutil.rmtree(self.temp_dir, ignore_errors=True)
+
+    def _seed_diverse_records(self):
+        """Seed Compliant, High-Risk Non-Compliant, Insufficient Evidence, and Parse-Error records."""
+        audit_db.init_audit_db(self.db_path)
+        id_ok = audit_db.save_audit_record(
+            regulation_title="EU AI Transparency Act 2025",
+            regulation_text="Organizations must test models for bias quarterly.",
+            status="COMPLIANT",
+            reason="Internal AI policy mandates quarterly bias testing and decision logging.",
+            findings=[
+                {
+                    "source_document": "POL-002-ai-systems.txt",
+                    "exact_quotation": "quarterly fairness testing",
+                    "regulatory_provision": "Article 14",
+                    "discrepancy": "Satisfied",
+                    "recommended_action": "Continue schedule.",
+                    "is_verified": True,
+                    "verification_level": "VERIFIED",
+                }
+            ],
+            recommended_action="Maintain periodic audits.",
+            db_path=self.db_path,
+        )
+        id_high_risk = audit_db.save_audit_record(
+            regulation_title="Digital Privacy Act of 2026 - Erasure",
+            regulation_text="Delete user personal data permanently within 30 days.",
+            status="NON_COMPLIANT",
+            reason="Critical conflict: policy permits 12-month archive retention with unencrypted backup.",
+            findings=[
+                {
+                    "source_document": "POL-001-data-retention.txt",
+                    "exact_quotation": "soft-deleted and archived for 12 months",
+                    "regulatory_provision": "Section 4.1",
+                    "discrepancy": "12-month archive violates 30-day permanent erasure mandate.",
+                    "recommended_action": "Enforce hard delete within 30 days.",
+                    "is_verified": True,
+                    "verification_level": "VERIFIED",
+                },
+                {
+                    "source_document": "POL-001-data-retention.txt",
+                    "exact_quotation": "opt out by contacting support",
+                    "regulatory_provision": "Section 4.2",
+                    "discrepancy": "Opt-out model violates explicit opt-in requirement.",
+                    "recommended_action": "Switch to opt-in consent.",
+                    "is_verified": True,
+                    "verification_level": "VERIFIED",
+                },
+            ],
+            recommended_action="Rewrite retention and consent clauses immediately.",
+            db_path=self.db_path,
+        )
+        id_insuff = audit_db.save_audit_record(
+            regulation_title="Maritime Transport Security Code",
+            regulation_text="All shipping vessels must inspect cargo manifest daily.",
+            status="INSUFFICIENT_EVIDENCE",
+            reason="Indexed corporate policies contain no maritime shipping controls.",
+            findings=[],
+            recommended_action="Upload maritime compliance policy if applicable.",
+            db_path=self.db_path,
+        )
+        return id_ok, id_high_risk, id_insuff
+
+    def test_1_mode_preference_default_and_restart_persistence(self):
+        """Verify first launch opens in Beginner Mode and persists changes in lightweight .env config."""
+        tmp_env = os.path.join(self.temp_dir, "prefs.env")
+        self.assertEqual(ai_studio_code.load_ui_mode_preference(tmp_env), "beginner")
+
+        self.assertTrue(ai_studio_code.save_ui_mode_preference("advanced", tmp_env))
+        self.assertEqual(ai_studio_code.load_ui_mode_preference(tmp_env), "advanced")
+
+        self.assertTrue(ai_studio_code.save_ui_mode_preference("beginner", tmp_env))
+        self.assertEqual(ai_studio_code.load_ui_mode_preference(tmp_env), "beginner")
+
+        # Invalid mode must be rejected cleanly without corrupting preference
+        self.assertFalse(ai_studio_code.save_ui_mode_preference("unknown_mode", tmp_env))
+        self.assertEqual(ai_studio_code.load_ui_mode_preference(tmp_env), "beginner")
+
+    def test_2_first_launch_beginner_mode_and_bidirectional_switching(self):
+        """Verify first launch opens Beginner Mode, switches cleanly to Advanced & back, and updates layout/labels."""
+        self._seed_diverse_records()
+
+        at = AppTest.from_file("ai_studio_code.py", default_timeout=45)
+        at.run()
+        self.assertFalse(at.exception)
+
+        # First launch opens in Beginner Mode
+        self.assertEqual(at.session_state["interface_mode"], "beginner")
+        md_all = "\n".join(m.value for m in at.markdown)
+        self.assertIn("Compliance Check Home", md_all)
+        self.assertIn("Your Compliance Health", md_all)
+        self.assertIn("Recent Checks", md_all)
+        self.assertIn("QUICK STATUS", md_all)
+        self.assertNotIn("SYSTEM CONNECTIONS", md_all)
+
+        # Switch to Advanced Mode using sidebar mode radio
+        mode_radio = at.sidebar.radio[0]
+        self.assertEqual(list(mode_radio.options), ["Beginner", "Advanced"])
+        mode_radio.set_value("advanced").run()
+        self.assertFalse(at.exception)
+        self.assertEqual(at.session_state["interface_mode"], "advanced")
+
+        md_adv = "\n".join(m.value for m in at.markdown)
+        self.assertIn("Governance &amp; Policy Monitoring Platform", md_adv)
+        self.assertIn("Evidence Integrity", md_adv)
+        self.assertIn("SYSTEM CONNECTIONS", md_adv)
+        self.assertNotIn("QUICK STATUS", md_adv)
+        self.assertNotIn("`None`", md_adv)
+
+        # Survives rerun in Advanced Mode
+        at.run()
+        self.assertFalse(at.exception)
+        self.assertEqual(at.session_state["interface_mode"], "advanced")
+
+        # Simulated app restart (new AppTest instance) reads persisted Advanced preference
+        at_restarted = AppTest.from_file("ai_studio_code.py", default_timeout=45)
+        at_restarted.run()
+        self.assertFalse(at_restarted.exception)
+        self.assertEqual(at_restarted.session_state["interface_mode"], "advanced")
+
+        # Switch back to Beginner Mode
+        at_restarted.sidebar.radio[0].set_value("beginner").run()
+        self.assertFalse(at_restarted.exception)
+        self.assertEqual(at_restarted.session_state["interface_mode"], "beginner")
+        md_back = "\n".join(m.value for m in at_restarted.markdown)
+        self.assertIn("Compliance Check Home", md_back)
+
+    def test_3_all_seven_workspaces_both_modes_with_diverse_data(self):
+        """Verify all 7 workspaces work cleanly in both Beginner & Advanced modes with diverse DB data."""
+        self._seed_diverse_records()
+        at = AppTest.from_file("ai_studio_code.py", default_timeout=45)
+        at.run()
+        self.assertFalse(at.exception)
+
+        # Navigate all 7 workspaces in Beginner Mode (checking mode stays beginner)
+        expected_ws_markers = {
+            "overview": "Compliance Check Home",
+            "audit": "Check a Document Against Your Policies",
+            "policies": "My Organization",
+            "analytics": "Compliance Results &amp; Insights",
+            "drift": "Track Important Rule &amp; Policy Updates",
+            "reports": "Reports &amp; Certificates",
+            "health": "Is Everything Ready?",
+        }
+        for ws in ai_studio_code.WORKSPACE_KEYS:
+            at.sidebar.radio[1].set_value(ws).run()
+            self.assertFalse(at.exception, f"Beginner workspace {ws} failed: {at.exception}")
+            self.assertEqual(at.session_state["interface_mode"], "beginner")
+            self.assertEqual(at.session_state["active_workspace"], ws)
+            md = "\n".join(m.value for m in at.markdown)
+            self.assertIn(expected_ws_markers[ws], md)
+
+        # Switch to Advanced Mode while staying on the active workspace ('health')
+        at.sidebar.radio[0].set_value("advanced").run()
+        self.assertFalse(at.exception)
+        self.assertEqual(at.session_state["active_workspace"], "health")
+        self.assertIn("Local AI &amp; Storage Infrastructure Diagnostics", "\n".join(m.value for m in at.markdown))
+
+        # Navigate all 7 workspaces in Advanced Mode
+        adv_markers = {
+            "overview": "Governance &amp; Policy Monitoring Platform",
+            "audit": "Three-Stage Regulatory Compliance Evaluation",
+            "policies": "Internal Policy Corpus &amp; Vector Indexing",
+            "analytics": "Audit History, Risk Matrix &amp; Evidence Analytics",
+            "drift": "Regulatory Change &amp; Policy Drift Console",
+            "reports": "Compliance Certificates &amp; Governance Exports",
+            "health": "Local AI &amp; Storage Infrastructure Diagnostics",
+        }
+        for ws in ai_studio_code.WORKSPACE_KEYS:
+            at.sidebar.radio[1].set_value(ws).run()
+            self.assertFalse(at.exception, f"Advanced workspace {ws} failed: {at.exception}")
+            self.assertEqual(at.session_state["interface_mode"], "advanced")
+            md = "\n".join(m.value for m in at.markdown)
+            self.assertIn(adv_markers[ws], md)
+
+    def test_4_empty_db_and_empty_policies_state_safety(self):
+        """Verify meaningful empty states in both Beginner & Advanced modes when DB & policies are empty."""
+        # Create isolated empty DB (without seeding sample rows)
+        audit_db.init_audit_db(self.db_path)
+        self.assertEqual(len(audit_db.get_audit_records(db_path=self.db_path)), 0)
+
+        empty_pol_dir = os.path.join(self.temp_dir, "empty_policies")
+        os.makedirs(empty_pol_dir, exist_ok=True)
+
+        # Verify Home, Analytics, Reports & Policies with 0 records and 0 policy files
+        with patch.object(ai_studio_code, "seed_mock_history_if_empty", create=True), \
+             patch("audit_db.seed_mock_history_if_empty"):
+            at = AppTest.from_file("ai_studio_code.py", default_timeout=45)
+            at.run()
+            self.assertFalse(at.exception)
+            for ws in ("overview", "analytics", "reports"):
+                at.sidebar.radio[1].set_value(ws).run()
+                self.assertFalse(at.exception, f"Beginner empty DB {ws} raised: {at.exception}")
+
+            at.sidebar.radio[0].set_value("advanced").run()
+            for ws in ("overview", "analytics", "reports"):
+                at.sidebar.radio[1].set_value(ws).run()
+                self.assertFalse(at.exception, f"Advanced empty DB {ws} raised: {at.exception}")
+
+        # Verify empty policies rendering path directly via isolated POLICIES_DIR
+        orig_pol_dir = compliance_core.DEFAULT_POLICIES_DIR
+        try:
+            compliance_core.DEFAULT_POLICIES_DIR = empty_pol_dir
+            with patch("ai_studio_code.POLICIES_DIR", empty_pol_dir):
+                # Health view handles 0 policies cleanly
+                status_msgs = []
+                with patch("streamlit.columns", side_effect=lambda spec, **kw: [unittest.mock.MagicMock() for _ in range(spec if isinstance(spec, int) else len(spec))]), \
+                     patch("streamlit.container", return_value=unittest.mock.MagicMock()), \
+                     patch("streamlit.info") as m_info, \
+                     patch("streamlit.expander", return_value=unittest.mock.MagicMock()), \
+                     patch("streamlit.markdown"), \
+                     patch("streamlit.caption"), \
+                     patch("streamlit.button", return_value=False), \
+                     patch("streamlit.file_uploader", return_value=None):
+                    ai_studio_code.render_beginner_policies(
+                        selected_embed="BAAI/bge-small-en-v1.5",
+                        selected_llm="qwen3:1.7b",
+                        ollama_url="http://localhost:11434",
+                        ollama_reachable=True,
+                        embed_err=None,
+                        indexed_points=0,
+                        vector_dim=384,
+                        index_meta=None,
+                    )
+                    m_info.assert_any_call("No policy documents found yet. Upload your first policy above.")
+        finally:
+            compliance_core.DEFAULT_POLICIES_DIR = orig_pol_dir
+
+    def test_5_mode_switch_preserves_uploaded_files_and_audit_results_without_retriggering(self):
+        """Switching Beginner <-> Advanced keeps staged files & last_audit_view and triggers 0 extra audits."""
+        self._seed_diverse_records()
+        at = AppTest.from_file("ai_studio_code.py", default_timeout=45)
+        at.run()
+        at.sidebar.radio[1].set_value("audit").run()
+
+        # Pre-populate staged uploaded document + completed audit result cleanly in session state
+        mock_pdf_bytes = b"%PDF-1.4\n1 0 obj <<>> endobj\ntrailer <<>>\n%%EOF"
+        staged_doc = ai_studio_code._StagedUploadedFile(mock_pdf_bytes, "eu_directive_upload.pdf")
+
+        mock_audit_res = {
+            "audit_id": 1,
+            "regulation_title": "Uploaded Directive Check",
+            "regulation_text": "All personal data must be purged in 30 days.",
+            "status": "NON_COMPLIANT",
+            "structured_res": {
+                "status": "NON_COMPLIANT",
+                "reason": "12-month archive exceeds 30-day rule.",
+                "findings": [
+                    {
+                        "source_document": "POL-001-data-retention.txt",
+                        "exact_quotation": "archived for 12 months",
+                        "regulatory_provision": "Section 4.1",
+                        "discrepancy": "12 months > 30 days",
+                        "recommended_action": "Purge in 30 days.",
+                        "is_verified": True,
+                        "verification_level": "VERIFIED",
+                    }
+                ],
+                "recommended_action": "Fix archive timeline.",
+                "limitations": "Requires counsel review.",
+            },
+            "verified_findings": [
+                {
+                    "source_document": "POL-001-data-retention.txt",
+                    "exact_quotation": "archived for 12 months",
+                    "regulatory_provision": "Section 4.1",
+                    "discrepancy": "12 months > 30 days",
+                    "recommended_action": "Purge in 30 days.",
+                    "is_verified": True,
+                    "verification_level": "VERIFIED",
+                    "verification_note": "Verified verbatim in POL-001-data-retention.txt",
+                }
+            ],
+            "evidence_summary": {"total_findings": 1, "verified_count": 1, "partial_count": 0, "unverified_count": 0, "evidence_confidence_pct": 100.0},
+            "retrieved_nodes": [],
+            "retrieval_stats": {"unique_documents_scanned": ["POL-001-data-retention.txt"], "corpus_coverage_pct": 100.0},
+            "timings": {"retrieval_s": 0.1, "llm_s": 1.0, "verify_s": 0.01, "total_s": 1.11},
+        }
+
+        with patch.object(compliance_core.ComplianceAuditEngine, "run_single_audit") as spy_single, \
+             patch.object(compliance_core.ComplianceAuditEngine, "run_batch_audit") as spy_batch:
+            at.session_state["staged_input_mode"] = "files"
+            at.session_state["staged_reg_files"] = [{"name": staged_doc.name, "size": len(mock_pdf_bytes), "data": mock_pdf_bytes, "ref": staged_doc}]
+            at.session_state["last_audit_view"] = {
+                "mode": "single",
+                "res": mock_audit_res,
+                "selected_llm": "qwen3:1.7b",
+                "selected_embed": "BAAI/bge-small-en-v1.5",
+                "active_embed_dim": 384,
+            }
+            at.run()
+            self.assertFalse(at.exception)
+            self.assertEqual(len(at.session_state["staged_reg_files"]), 1)
+
+            # Switch Beginner -> Advanced -> Beginner; check files, results, and 0 re-executions
+            at.sidebar.radio[0].set_value("advanced").run()
+            self.assertFalse(at.exception)
+            self.assertEqual(len(at.session_state["staged_reg_files"]), 1)
+            self.assertEqual(at.session_state["staged_reg_files"][0]["name"], "eu_directive_upload.pdf")
+            all_text = "\n".join(m.value for m in at.markdown)
+            self.assertIn("12-month archive exceeds 30-day rule.", all_text)
+            self.assertEqual(at.session_state["last_audit_view"]["res"]["audit_id"], 1)
+
+            at.sidebar.radio[0].set_value("beginner").run()
+            self.assertFalse(at.exception)
+            self.assertEqual(len(at.session_state["staged_reg_files"]), 1)
+            self.assertEqual(at.session_state["last_audit_view"]["res"]["audit_id"], 1)
+
+            spy_single.assert_not_called()
+            spy_batch.assert_not_called()
+
+    def test_6_exports_and_certificate_restrictions_both_modes(self):
+        """Verify PDF/CSV/JSON downloads and incomplete-audit certificate blocking in Beginner & Advanced."""
+        id_ok, id_high_risk, id_insuff = self._seed_diverse_records()
+
+        # Backend eligibility enforcement
+        self.assertTrue(audit_db.is_certificate_eligible(audit_db.get_audit_by_id(id_ok, self.db_path))[0])
+        self.assertTrue(audit_db.is_certificate_eligible(audit_db.get_audit_by_id(id_high_risk, self.db_path))[0])
+        self.assertFalse(audit_db.is_certificate_eligible(audit_db.get_audit_by_id(id_insuff, self.db_path))[0])
+        with self.assertRaises(ValueError):
+            audit_db.generate_report("pdf", scope="single", audit_id=id_insuff, db_path=self.db_path)
+
+        at = AppTest.from_file("ai_studio_code.py", default_timeout=45)
+        at.run()
+        at.sidebar.radio[1].set_value("reports").run()
+        self.assertFalse(at.exception)
+
+        # Beginner Reports: verify download widgets and INSUFFICIENT_EVIDENCE certificate lock
+        beg_dls = at.get("download_button")
+        self.assertGreaterEqual(len(beg_dls), 3)
+        at.selectbox[0].set_value(id_insuff).run()
+        self.assertFalse(at.exception)
+        disabled_btns = [b for b in at.button if b.disabled and "Certificate" in b.label]
+        self.assertGreaterEqual(len(disabled_btns), 1, "Beginner Reports must block Certificate on INSUFFICIENT_EVIDENCE audit")
+
+        # Advanced Reports: verify same certificate lock + valid download widgets
+        at.sidebar.radio[0].set_value("advanced").run()
+        self.assertFalse(at.exception)
+        at.selectbox[0].set_value(id_insuff).run()
+        adv_disabled_btns = [b for b in at.button if b.disabled and "Certificate" in b.label]
+        self.assertGreaterEqual(len(adv_disabled_btns), 1, "Advanced Reports must block Certificate on INSUFFICIENT_EVIDENCE audit")
+
+        at.selectbox[0].set_value(id_ok).run()
+        adv_dls = [d.label for d in at.get("download_button")]
+        self.assertTrue(any("Compliance Certificate" in lbl for lbl in adv_dls))
+
+        # Direct byte/format sanity across PDF, CSV, JSON
+        self.assertTrue(audit_db.generate_report("pdf", scope="single", audit_id=id_ok, db_path=self.db_path).startswith(b"%PDF"))
+        self.assertIn("Audit ID,Timestamp,Regulation Title", audit_db.generate_report("csv", scope="history", db_path=self.db_path))
+        parsed_json = json.loads(audit_db.generate_report("json", scope="history", db_path=self.db_path))
+        self.assertEqual(len(parsed_json), 3)
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -1,13 +1,13 @@
-"""Enterprise GRC Design System, Custom HTML/SVG Visualizations & Real Analytics.
+"""Enterprise & Accessible Midnight Intelligence Design System.
 
-Palette:
-- Near-black navy canvas: #0B0F19
-- Sidebar: #101827
-- Main panels: #151E2E
-- Elevated cards: #1B2638
-- Subtle slate borders: #29364A
-- Primary accent: #4F83E8 | Muted cyan: #35BFCB
-- Primary text: #E8EEF7 | Secondary text: #94A3B8
+Supports both Beginner Mode (spacious, clarity-first) and Advanced Mode (high-density GRC):
+- Background canvas: #0B1120
+- Sidebar surface: #111827
+- Cards / main panels: #151F32
+- Elevated surfaces: #1B2940
+- Subtle borders: #263449
+- Primary blue: #4F83E8 | Muted purple: #8B7BEA | Muted cyan: #35BFCB
+- Primary text: #F1F5F9 | Secondary text: #94A3B8
 - Semantic: Success #10B981 | Warning #F59E0B | Critical #EF4444
 """
 
@@ -19,20 +19,21 @@ import pandas as pd
 import streamlit as st
 
 
-# --- Enterprise Dark Palette ---
+# --- Midnight Intelligence Design Tokens (Phase 5) ---
 PALETTE = {
-    "bg_main": "#0B0F19",
-    "bg_sidebar": "#101827",
-    "bg_panel": "#151E2E",
-    "bg_elevated": "#1B2638",
-    "border": "#29364A",
-    "border_soft": "rgba(41, 54, 74, 0.75)",
+    "bg_main": "#0B1120",
+    "bg_sidebar": "#111827",
+    "bg_panel": "#151F32",
+    "bg_elevated": "#1B2940",
+    "border": "#263449",
+    "border_soft": "rgba(38, 52, 73, 0.78)",
     "primary": "#4F83E8",
+    "purple": "#8B7BEA",
     "cyan": "#35BFCB",
     "success": "#10B981",
     "warning": "#F59E0B",
     "critical": "#EF4444",
-    "text_primary": "#E8EEF7",
+    "text_primary": "#F1F5F9",
     "text_secondary": "#94A3B8",
     "text_muted": "#64748B",
 }
@@ -54,6 +55,10 @@ _LUCIDE_PATHS = {
     "grid": '<rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/>',
     "download": '<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/>',
     "info": '<circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/>',
+    "upload": '<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/>',
+    "search": '<circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/>',
+    "database": '<ellipse cx="12" cy="5" rx="9" ry="3"/><path d="M21 12c0 1.66-4 3-9 3s-9-1.34-9-3"/><path d="M3 5v14c0 1.66 4 3 9 3s9-1.34 9-3V5"/>',
+    "cpu": '<rect x="4" y="4" width="16" height="16" rx="2"/><rect x="9" y="9" width="6" height="6"/><line x1="9" y1="1" x2="9" y2="4"/><line x1="15" y1="1" x2="15" y2="4"/><line x1="9" y1="20" x2="9" y2="23"/><line x1="15" y1="20" x2="15" y2="23"/><line x1="20" y1="9" x2="23" y2="9"/><line x1="20" y1="14" x2="23" y2="14"/><line x1="1" y1="9" x2="4" y2="9"/><line x1="1" y1="14" x2="4" y2="14"/>',
 }
 
 
@@ -68,99 +73,104 @@ def lucide_svg(name: str, color: str = "#94A3B8", size: int = 15) -> str:
     )
 
 
-def inject_midnight_theme():
-    """Inject restrained near-black navy GRC SaaS design tokens and component styles."""
+def inject_midnight_theme(interface_mode: str = "beginner"):
+    """Inject Midnight Intelligence design tokens, dual-mode spacing, and component styles."""
+    is_beginner = str(interface_mode).strip().lower() != "advanced"
+    max_canvas_width = "1260px" if is_beginner else "1380px"
+    kpi_padding = "16px 18px" if is_beginner else "14px 16px"
+    kpi_height = "116px" if is_beginner else "108px"
+
     st.markdown(
-        """
+        f"""
         <style>
         @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap');
 
-        :root {
-            --grc-bg: #0B0F19;
-            --grc-sidebar: #101827;
-            --grc-panel: #151E2E;
-            --grc-elevated: #1B2638;
-            --grc-border: #29364A;
+        :root {{
+            --grc-bg: #0B1120;
+            --grc-sidebar: #111827;
+            --grc-panel: #151F32;
+            --grc-elevated: #1B2940;
+            --grc-border: #263449;
             --grc-primary: #4F83E8;
+            --grc-purple: #8B7BEA;
             --grc-cyan: #35BFCB;
             --grc-success: #10B981;
             --grc-warning: #F59E0B;
             --grc-critical: #EF4444;
-            --grc-text: #E8EEF7;
+            --grc-text: #F1F5F9;
             --grc-muted: #94A3B8;
             --grc-dim: #64748B;
-        }
+        }}
 
-        html, body, [data-testid="stAppViewContainer"], .stApp {
+        html, body, [data-testid="stAppViewContainer"], .stApp {{
             font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif !important;
             background-color: var(--grc-bg) !important;
             color: var(--grc-text) !important;
             -webkit-font-smoothing: antialiased;
-        }
+        }}
 
-        [data-testid="stHeader"] {
-            background-color: rgba(11, 15, 25, 0.9) !important;
+        [data-testid="stHeader"] {{
+            background-color: rgba(11, 17, 32, 0.92) !important;
             border-bottom: 1px solid var(--grc-border);
-        }
+        }}
 
-        /* Tight, structured canvas container positioned cleanly below Streamlit top bar */
-        .block-container {
+        .block-container {{
             padding-top: 2.75rem !important;
-            padding-bottom: 2rem !important;
+            padding-bottom: 2.25rem !important;
             padding-left: 1.75rem !important;
             padding-right: 1.75rem !important;
-            max-width: 1380px !important;
-        }
+            max-width: {max_canvas_width} !important;
+        }}
 
-        /* Compact Enterprise Sidebar */
-        [data-testid="stSidebar"] {
+        /* Enterprise Sidebar */
+        [data-testid="stSidebar"] {{
             background-color: var(--grc-sidebar) !important;
             border-right: 1px solid var(--grc-border) !important;
-        }
-        [data-testid="stSidebar"] .block-container {
+        }}
+        [data-testid="stSidebar"] .block-container {{
             padding-top: 0.85rem !important;
             padding-left: 0.85rem !important;
             padding-right: 0.85rem !important;
-        }
+        }}
 
-        .grc-brand-wrap {
+        .grc-brand-wrap {{
             display: flex;
             align-items: center;
             justify-content: space-between;
             padding: 4px 2px 10px 2px;
             border-bottom: 1px solid var(--grc-border);
             margin-bottom: 10px;
-        }
-        .grc-brand-left {
+        }}
+        .grc-brand-left {{
             display: flex;
             align-items: center;
             gap: 8px;
-        }
-        .grc-brand-icon {
-            width: 26px;
-            height: 26px;
-            border-radius: 6px;
+        }}
+        .grc-brand-icon {{
+            width: 28px;
+            height: 28px;
+            border-radius: 7px;
             background: var(--grc-elevated);
             border: 1px solid var(--grc-border);
             display: flex;
             align-items: center;
             justify-content: center;
-        }
-        .grc-brand-name {
-            font-size: 11.5px;
+        }}
+        .grc-brand-name {{
+            font-size: 11px;
             font-weight: 700;
             letter-spacing: 0.05em;
             color: var(--grc-text);
             margin: 0;
             line-height: 1.2;
-        }
-        .grc-brand-sub {
-            font-size: 10px;
+        }}
+        .grc-brand-sub {{
+            font-size: 9.5px;
             color: var(--grc-muted);
             margin: 1px 0 0 0;
             line-height: 1.2;
-        }
-        .grc-ver-chip {
+        }}
+        .grc-ver-chip {{
             font-size: 9.5px;
             font-weight: 600;
             color: var(--grc-muted);
@@ -168,21 +178,57 @@ def inject_midnight_theme():
             border: 1px solid var(--grc-border);
             border-radius: 4px;
             padding: 1px 5px;
-        }
-        .grc-nav-section {
+        }}
+        .grc-nav-section {{
             font-size: 9.5px;
             font-weight: 600;
             letter-spacing: 0.09em;
             text-transform: uppercase;
             color: var(--grc-dim);
-            margin: 2px 0 4px 6px;
-        }
+            margin: 8px 0 4px 4px;
+        }}
 
-        /* Sleek Sidebar Radio Navigation */
-        [data-testid="stSidebar"] div[role="radiogroup"] {
-            gap: 1px !important;
-        }
-        [data-testid="stSidebar"] div[role="radiogroup"] > label {
+        /* Segmented Mode Switcher Pill (First 2-option horizontal radio in Sidebar) */
+        [data-testid="stSidebar"] div[role="radiogroup"]:has(> label:nth-child(2):last-child),
+        [data-testid="stSidebar"] div[role="radiogroup"][aria-orientation="horizontal"] {{
+            display: grid !important;
+            grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+            gap: 4px !important;
+            background: var(--grc-bg) !important;
+            border: 1px solid var(--grc-border) !important;
+            border-radius: 8px !important;
+            padding: 3px !important;
+            margin-bottom: 6px !important;
+        }}
+        [data-testid="stSidebar"] div[role="radiogroup"]:has(> label:nth-child(2):last-child) > label,
+        [data-testid="stSidebar"] div[role="radiogroup"][aria-orientation="horizontal"] > label {{
+            width: 100% !important;
+            justify-content: center !important;
+            text-align: center !important;
+            border-left: none !important;
+            border: 1px solid transparent !important;
+            border-radius: 6px !important;
+            padding: 5px 6px !important;
+            margin: 0 !important;
+        }}
+        [data-testid="stSidebar"] div[role="radiogroup"]:has(> label:nth-child(2):last-child) > label:has(input:checked),
+        [data-testid="stSidebar"] div[role="radiogroup"][aria-orientation="horizontal"] > label:has(input:checked) {{
+            background: var(--grc-elevated) !important;
+            border: 1px solid rgba(79, 131, 232, 0.55) !important;
+            border-left: 1px solid rgba(79, 131, 232, 0.55) !important;
+        }}
+        [data-testid="stSidebar"] div[role="radiogroup"]:has(> label:nth-child(2):last-child) > label p,
+        [data-testid="stSidebar"] div[role="radiogroup"][aria-orientation="horizontal"] > label p {{
+            font-size: 11.5px !important;
+            font-weight: 600 !important;
+            text-align: center !important;
+        }}
+
+        /* Sidebar Navigation Radio (7 Workspaces) */
+        [data-testid="stSidebar"] div[role="radiogroup"] {{
+            gap: 2px !important;
+        }}
+        [data-testid="stSidebar"] div[role="radiogroup"] > label {{
             background: transparent !important;
             border: none !important;
             border-left: 2px solid transparent !important;
@@ -191,54 +237,65 @@ def inject_midnight_theme():
             margin: 0 !important;
             cursor: pointer !important;
             transition: background-color 0.12s ease !important;
-        }
-        [data-testid="stSidebar"] div[role="radiogroup"] > label:hover {
-            background: rgba(27, 38, 56, 0.75) !important;
-        }
+        }}
+        [data-testid="stSidebar"] div[role="radiogroup"] > label:hover {{
+            background: rgba(27, 41, 64, 0.72) !important;
+        }}
         [data-testid="stSidebar"] div[role="radiogroup"] > label[data-checked="true"],
-        [data-testid="stSidebar"] div[role="radiogroup"] > label:has(input:checked) {
-            background: rgba(79, 131, 232, 0.12) !important;
+        [data-testid="stSidebar"] div[role="radiogroup"] > label:has(input:checked) {{
+            background: rgba(79, 131, 232, 0.13) !important;
             border-left: 2px solid #4F83E8 !important;
-        }
-        [data-testid="stSidebar"] div[role="radiogroup"] > label > div:first-child {
+        }}
+        [data-testid="stSidebar"] div[role="radiogroup"] > label > div:first-child {{
             display: none !important;
-        }
-        [data-testid="stSidebar"] div[role="radiogroup"] > label p {
+        }}
+        [data-testid="stSidebar"] div[role="radiogroup"] > label p {{
             font-size: 12.5px !important;
             font-weight: 500 !important;
             color: var(--grc-muted) !important;
-        }
-        [data-testid="stSidebar"] div[role="radiogroup"] > label:hover p {
+        }}
+        [data-testid="stSidebar"] div[role="radiogroup"] > label:hover p {{
             color: var(--grc-text) !important;
-        }
-        [data-testid="stSidebar"] div[role="radiogroup"] > label:has(input:checked) p {
-            color: #E8EEF7 !important;
+        }}
+        [data-testid="stSidebar"] div[role="radiogroup"] > label:has(input:checked) p {{
+            color: #F1F5F9 !important;
             font-weight: 600 !important;
-        }
+        }}
 
-        .grc-conn-box {
+        .grc-mode-hint {{
+            font-size: 10.5px;
+            color: var(--grc-muted);
+            background: rgba(21, 31, 50, 0.85);
+            border: 1px solid var(--grc-border);
+            border-radius: 6px;
+            padding: 5px 8px;
+            margin: 2px 0 8px 0;
+            line-height: 1.35;
+        }}
+
+        .grc-conn-box {{
             background: var(--grc-bg);
             border: 1px solid var(--grc-border);
             border-radius: 7px;
             padding: 8px 10px;
             margin-top: 8px;
-        }
-        .grc-conn-row {
+        }}
+        .grc-conn-row {{
             display: flex;
             align-items: center;
             justify-content: space-between;
             font-size: 11px;
             color: var(--grc-muted);
             padding: 2px 0;
-        }
+        }}
 
         /* Compact Workspace Headers */
-        .grc-page-hdr {
+        .grc-page-hdr {{
             padding: 2px 0 12px 0;
             border-bottom: 1px solid var(--grc-border);
             margin-bottom: 16px;
-        }
-        .grc-kicker {
+        }}
+        .grc-kicker {{
             display: inline-flex;
             align-items: center;
             gap: 5px;
@@ -248,21 +305,21 @@ def inject_midnight_theme():
             text-transform: uppercase;
             color: var(--grc-cyan);
             margin-bottom: 3px;
-        }
-        .grc-title {
+        }}
+        .grc-title {{
             font-size: 20px !important;
             font-weight: 600 !important;
             letter-spacing: -0.02em;
             color: var(--grc-text);
             margin: 0;
             line-height: 1.25;
-        }
-        .grc-subtitle {
+        }}
+        .grc-subtitle {{
             font-size: 12.5px;
             color: var(--grc-muted);
-            margin: 3px 0 0 0;
-        }
-        .grc-ts-pill {
+            margin: 4px 0 0 0;
+        }}
+        .grc-ts-pill {{
             display: inline-block;
             font-size: 11px;
             color: var(--grc-muted);
@@ -272,42 +329,48 @@ def inject_midnight_theme():
             padding: 2px 8px;
             margin-left: 8px;
             vertical-align: middle;
-        }
+        }}
 
         /* Custom 4-Column Enterprise KPI Grid (Equal Height Guaranteed) */
-        .grc-kpi-grid {
+        .grc-kpi-grid {{
             display: grid;
             grid-template-columns: repeat(4, minmax(0, 1fr));
             gap: 14px;
             margin-bottom: 16px;
-        }
-        @media (max-width: 980px) {
-            .grc-kpi-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-        }
-        .grc-kpi-card {
+        }}
+        .grc-kpi-grid-2 {{
+            display: grid;
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+            gap: 14px;
+            margin-bottom: 16px;
+        }}
+        @media (max-width: 980px) {{
+            .grc-kpi-grid {{ grid-template-columns: repeat(2, minmax(0, 1fr)); }}
+        }}
+        .grc-kpi-card {{
             background: var(--grc-panel);
             border: 1px solid var(--grc-border);
             border-radius: 10px;
-            padding: 14px 16px;
+            padding: {kpi_padding};
             display: flex;
             flex-direction: column;
             justify-content: space-between;
-            min-height: 108px;
-        }
-        .grc-kpi-head {
+            min-height: {kpi_height};
+        }}
+        .grc-kpi-head {{
             display: flex;
             align-items: center;
             justify-content: space-between;
             gap: 8px;
-        }
-        .grc-kpi-lbl {
+        }}
+        .grc-kpi-lbl {{
             font-size: 11px;
             font-weight: 600;
             text-transform: uppercase;
             letter-spacing: 0.05em;
             color: var(--grc-muted);
-        }
-        .grc-kpi-icon-badge {
+        }}
+        .grc-kpi-icon-badge {{
             width: 26px;
             height: 26px;
             border-radius: 6px;
@@ -316,8 +379,8 @@ def inject_midnight_theme():
             display: flex;
             align-items: center;
             justify-content: center;
-        }
-        .grc-kpi-val {
+        }}
+        .grc-kpi-val {{
             font-size: 26px;
             font-weight: 700;
             font-variant-numeric: tabular-nums;
@@ -325,24 +388,96 @@ def inject_midnight_theme():
             color: var(--grc-text);
             margin: 6px 0 4px 0;
             line-height: 1.1;
-        }
-        .grc-kpi-foot {
+        }}
+        .grc-kpi-foot {{
             display: flex;
             align-items: center;
             gap: 6px;
             font-size: 11.5px;
             color: var(--grc-muted);
-        }
-        .grc-dot {
+        }}
+        .grc-dot {{
             width: 6px;
             height: 6px;
             border-radius: 50%;
             display: inline-block;
             flex-shrink: 0;
-        }
+        }}
+
+        /* Beginner Mode Clean Lists & Status Cards */
+        .beg-recent-row {{
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 12px;
+            padding: 11px 14px;
+            background: var(--grc-sidebar);
+            border: 1px solid var(--grc-border);
+            border-radius: 9px;
+            margin-bottom: 8px;
+        }}
+        .beg-recent-row:last-child {{ margin-bottom: 0; }}
+        .beg-recent-title {{
+            font-size: 13.5px;
+            font-weight: 600;
+            color: var(--grc-text);
+            margin-bottom: 2px;
+        }}
+        .beg-recent-sub {{
+            font-size: 12px;
+            color: var(--grc-muted);
+            line-height: 1.4;
+        }}
+        .beg-status-grid {{
+            display: grid;
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+            gap: 14px;
+            margin-bottom: 16px;
+        }}
+        @media (max-width: 820px) {{
+            .beg-status-grid {{ grid-template-columns: 1fr; }}
+        }}
+        .beg-status-card {{
+            background: var(--grc-panel);
+            border: 1px solid var(--grc-border);
+            border-radius: 10px;
+            padding: 16px 18px;
+        }}
+        .beg-status-top {{
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 10px;
+            margin-bottom: 8px;
+        }}
+        .beg-status-name {{
+            display: inline-flex;
+            align-items: center;
+            gap: 8px;
+            font-size: 14px;
+            font-weight: 600;
+            color: var(--grc-text);
+        }}
+        .beg-status-desc {{
+            font-size: 12.5px;
+            color: var(--grc-muted);
+            line-height: 1.45;
+        }}
+        .beg-guide-step {{
+            display: inline-block;
+            font-size: 10.5px;
+            font-weight: 700;
+            letter-spacing: 0.06em;
+            color: #4F83E8;
+            background: rgba(79, 131, 232, 0.12);
+            border: 1px solid rgba(79, 131, 232, 0.28);
+            border-radius: 999px;
+            padding: 2px 9px;
+            margin-bottom: 8px;
+        }}
 
         /* Custom Compliance Health Panel */
-        .grc-card-title {
+        .grc-card-title {{
             font-size: 13px;
             font-weight: 600;
             color: var(--grc-text);
@@ -350,20 +485,20 @@ def inject_midnight_theme():
             align-items: center;
             justify-content: space-between;
             margin-bottom: 12px;
-        }
-        .grc-card-title-left {
+        }}
+        .grc-card-title-left {{
             display: inline-flex;
             align-items: center;
             gap: 7px;
-        }
-        .grc-health-top {
+        }}
+        .grc-health-top {{
             display: flex;
             align-items: center;
             gap: 18px;
             padding-bottom: 14px;
             border-bottom: 1px solid var(--grc-border);
-        }
-        .grc-seg-bar {
+        }}
+        .grc-seg-bar {{
             display: flex;
             height: 7px;
             width: 100%;
@@ -371,48 +506,48 @@ def inject_midnight_theme():
             border-radius: 999px;
             overflow: hidden;
             margin: 12px 0 12px 0;
-        }
-        .grc-ev-row {
+        }}
+        .grc-ev-row {{
             display: flex;
             align-items: center;
             justify-content: space-between;
             font-size: 12px;
             padding: 6px 0;
-            border-bottom: 1px solid rgba(41, 54, 74, 0.55);
-        }
-        .grc-ev-row:last-child { border-bottom: none; }
-        .grc-ev-left {
+            border-bottom: 1px solid rgba(38, 52, 73, 0.65);
+        }}
+        .grc-ev-row:last-child {{ border-bottom: none; }}
+        .grc-ev-left {{
             display: inline-flex;
             align-items: center;
             gap: 7px;
             color: var(--grc-muted);
-        }
-        .grc-ev-right {
+        }}
+        .grc-ev-right {{
             font-variant-numeric: tabular-nums;
             font-weight: 600;
             color: var(--grc-text);
-        }
-        .grc-ev-sub {
+        }}
+        .grc-ev-sub {{
             font-weight: 400;
             color: var(--grc-dim);
             font-size: 11px;
             margin-left: 4px;
-        }
+        }}
 
         /* Custom Enterprise HTML Audit Table */
-        .grc-table-wrap {
+        .grc-table-wrap {{
             width: 100%;
             overflow-x: auto;
             border: 1px solid var(--grc-border);
             border-radius: 8px;
-            background: #101827;
-        }
-        .grc-table {
+            background: #111827;
+        }}
+        .grc-table {{
             width: 100%;
             border-collapse: collapse;
             font-size: 12.5px;
-        }
-        .grc-table th {
+        }}
+        .grc-table th {{
             text-align: left;
             padding: 9px 12px;
             font-size: 10.5px;
@@ -423,18 +558,18 @@ def inject_midnight_theme():
             background: var(--grc-elevated);
             border-bottom: 1px solid var(--grc-border);
             white-space: nowrap;
-        }
-        .grc-table td {
+        }}
+        .grc-table td {{
             padding: 9px 12px;
             color: var(--grc-text);
-            border-bottom: 1px solid rgba(41, 54, 74, 0.6);
+            border-bottom: 1px solid rgba(38, 52, 73, 0.65);
             vertical-align: middle;
-        }
-        .grc-table tr:last-child td { border-bottom: none; }
-        .grc-table tbody tr:hover { background: rgba(27, 38, 56, 0.65); }
+        }}
+        .grc-table tr:last-child td {{ border-bottom: none; }}
+        .grc-table tbody tr:hover {{ background: rgba(27, 41, 64, 0.65); }}
 
         /* Semantic Badges */
-        .mi-pill {
+        .mi-pill {{
             display: inline-flex;
             align-items: center;
             gap: 4px;
@@ -445,15 +580,16 @@ def inject_midnight_theme():
             letter-spacing: 0.04em;
             text-transform: uppercase;
             white-space: nowrap;
-        }
-        .mi-pill-ok { background: rgba(16, 185, 129, 0.12); color: #10B981; border: 1px solid rgba(16, 185, 129, 0.3); }
-        .mi-pill-fail { background: rgba(239, 68, 68, 0.12); color: #EF4444; border: 1px solid rgba(239, 68, 68, 0.3); }
-        .mi-pill-warn { background: rgba(245, 158, 11, 0.12); color: #F59E0B; border: 1px solid rgba(245, 158, 11, 0.3); }
-        .mi-pill-info { background: rgba(79, 131, 232, 0.12); color: #6E9DF0; border: 1px solid rgba(79, 131, 232, 0.32); }
-        .mi-pill-cyan { background: rgba(53, 191, 203, 0.10); color: #35BFCB; border: 1px solid rgba(53, 191, 203, 0.28); }
+        }}
+        .mi-pill-ok {{ background: rgba(16, 185, 129, 0.12); color: #10B981; border: 1px solid rgba(16, 185, 129, 0.3); }}
+        .mi-pill-fail {{ background: rgba(239, 68, 68, 0.12); color: #EF4444; border: 1px solid rgba(239, 68, 68, 0.3); }}
+        .mi-pill-warn {{ background: rgba(245, 158, 11, 0.12); color: #F59E0B; border: 1px solid rgba(245, 158, 11, 0.3); }}
+        .mi-pill-info {{ background: rgba(79, 131, 232, 0.12); color: #6E9DF0; border: 1px solid rgba(79, 131, 232, 0.32); }}
+        .mi-pill-purple {{ background: rgba(139, 123, 234, 0.12); color: #A699F2; border: 1px solid rgba(139, 123, 234, 0.32); }}
+        .mi-pill-cyan {{ background: rgba(53, 191, 203, 0.10); color: #35BFCB; border: 1px solid rgba(53, 191, 203, 0.28); }}
 
         /* Reusable Surface & Widget Chrome Overrides */
-        .mi-section-title {
+        .mi-section-title {{
             font-size: 13px;
             font-weight: 600;
             color: var(--grc-text);
@@ -461,8 +597,8 @@ def inject_midnight_theme():
             display: flex;
             align-items: center;
             gap: 7px;
-        }
-        .mi-step-badge {
+        }}
+        .mi-step-badge {{
             display: inline-block;
             font-size: 10px;
             font-weight: 600;
@@ -473,8 +609,8 @@ def inject_midnight_theme():
             border-radius: 5px;
             padding: 2px 7px;
             margin-bottom: 8px;
-        }
-        .mi-callout {
+        }}
+        .mi-callout {{
             background: var(--grc-sidebar);
             border: 1px solid var(--grc-border);
             border-left: 3px solid #4F83E8;
@@ -486,8 +622,8 @@ def inject_midnight_theme():
             display: flex;
             align-items: center;
             gap: 8px;
-        }
-        .mi-meta-grid {
+        }}
+        .mi-meta-grid {{
             display: grid;
             grid-template-columns: repeat(2, minmax(0, 1fr));
             gap: 10px;
@@ -496,53 +632,53 @@ def inject_midnight_theme():
             border-radius: 8px;
             padding: 10px 12px;
             margin: 10px 0 12px 0;
-        }
-        .mi-meta-item-lbl {
+        }}
+        .mi-meta-item-lbl {{
             font-size: 10px;
             font-weight: 600;
             letter-spacing: 0.05em;
             text-transform: uppercase;
             color: var(--grc-dim);
-        }
-        .mi-meta-item-val {
+        }}
+        .mi-meta-item-val {{
             font-size: 12.5px;
             font-weight: 500;
             color: var(--grc-text);
             margin-top: 2px;
-        }
+        }}
 
-        [data-testid="stVerticalBlockBorderWrapper"] {
+        [data-testid="stVerticalBlockBorderWrapper"] {{
             background-color: var(--grc-panel) !important;
             border: 1px solid var(--grc-border) !important;
             border-radius: 10px !important;
-        }
+        }}
 
-        [data-testid="stMetric"] {
+        [data-testid="stMetric"] {{
             background-color: var(--grc-sidebar) !important;
             border: 1px solid var(--grc-border) !important;
             border-radius: 8px !important;
             padding: 9px 12px !important;
-        }
-        [data-testid="stMetricLabel"] p {
+        }}
+        [data-testid="stMetricLabel"] p {{
             font-size: 10.5px !important;
             font-weight: 600 !important;
             text-transform: uppercase !important;
             letter-spacing: 0.04em !important;
             color: var(--grc-muted) !important;
-        }
-        [data-testid="stMetricValue"] {
+        }}
+        [data-testid="stMetricValue"] {{
             font-size: 19px !important;
             font-weight: 700 !important;
             font-variant-numeric: tabular-nums !important;
             color: var(--grc-text) !important;
-        }
+        }}
 
-        .stTabs [data-baseweb="tab-list"] {
+        .stTabs [data-baseweb="tab-list"] {{
             gap: 4px;
             border-bottom: 1px solid var(--grc-border);
             margin-bottom: 14px;
-        }
-        .stTabs [data-baseweb="tab"] {
+        }}
+        .stTabs [data-baseweb="tab"] {{
             background: transparent !important;
             border: none !important;
             border-bottom: 2px solid transparent !important;
@@ -550,79 +686,79 @@ def inject_midnight_theme():
             font-size: 12.5px !important;
             font-weight: 500 !important;
             color: var(--grc-muted) !important;
-        }
-        .stTabs [aria-selected="true"] {
+        }}
+        .stTabs [aria-selected="true"] {{
             color: var(--grc-text) !important;
             font-weight: 600 !important;
             border-bottom: 2px solid #4F83E8 !important;
-        }
+        }}
 
-        textarea, input {
+        textarea, input {{
             background-color: var(--grc-bg) !important;
             border: 1px solid var(--grc-border) !important;
             color: var(--grc-text) !important;
             border-radius: 7px !important;
             font-size: 13px !important;
-        }
-        textarea:focus, input:focus {
+        }}
+        textarea:focus, input:focus {{
             border-color: #4F83E8 !important;
             box-shadow: 0 0 0 1px #4F83E8 !important;
-        }
-        [data-baseweb="select"] > div {
+        }}
+        [data-baseweb="select"] > div {{
             background-color: var(--grc-bg) !important;
             border: 1px solid var(--grc-border) !important;
             border-radius: 7px !important;
             color: var(--grc-text) !important;
             font-size: 12.5px !important;
-        }
-        [data-testid="stFileUploaderDropzone"] {
+        }}
+        [data-testid="stFileUploaderDropzone"] {{
             background-color: var(--grc-sidebar) !important;
             border: 1px dashed var(--grc-border) !important;
             border-radius: 8px !important;
-        }
-        [data-testid="stExpander"] {
+        }}
+        [data-testid="stExpander"] {{
             background-color: var(--grc-panel) !important;
             border: 1px solid var(--grc-border) !important;
             border-radius: 8px !important;
-        }
+        }}
 
-        div.stButton > button, div.stDownloadButton > button {
+        div.stButton > button, div.stDownloadButton > button {{
             border-radius: 7px !important;
             font-weight: 600 !important;
             font-size: 12.5px !important;
             padding: 0.44rem 0.85rem !important;
             transition: background-color 0.12s ease, border-color 0.12s ease !important;
-        }
+        }}
         div.stButton > button[kind="primary"],
-        div.stDownloadButton > button[kind="primary"] {
+        div.stDownloadButton > button[kind="primary"] {{
             background-color: #4F83E8 !important;
             border: 1px solid #4F83E8 !important;
             color: #FFFFFF !important;
-        }
+        }}
         div.stButton > button[kind="primary"]:hover,
-        div.stDownloadButton > button[kind="primary"]:hover {
+        div.stDownloadButton > button[kind="primary"]:hover {{
             background-color: #3E72D6 !important;
             border-color: #3E72D6 !important;
-        }
+        }}
         div.stButton > button[kind="secondary"],
         div.stDownloadButton > button[kind="secondary"],
-        div.stDownloadButton > button:not([kind="primary"]) {
+        div.stDownloadButton > button:not([kind="primary"]) {{
             background-color: var(--grc-elevated) !important;
             border: 1px solid var(--grc-border) !important;
             color: var(--grc-text) !important;
-        }
+        }}
         div.stButton > button[kind="secondary"]:hover,
         div.stDownloadButton > button[kind="secondary"]:hover,
-        div.stDownloadButton > button:not([kind="primary"]):hover {
-            background-color: #223047 !important;
+        div.stDownloadButton > button:not([kind="primary"]):hover {{
+            background-color: #23334F !important;
             border-color: #4F83E8 !important;
-        }
+        }}
 
-        .mi-divider {
+        .mi-divider {{
             border: none;
             border-top: 1px solid var(--grc-border);
             margin: 10px 0;
-        }
+        }}
         </style>
         """,
         unsafe_allow_html=True,
@@ -668,8 +804,9 @@ def render_callout_notice(text: str, accent: str = "#4F83E8", icon_name: str = "
     )
 
 
-def render_kpi_strip(cards: List[Dict[str, Any]]):
-    """Render 4 equal-height KPI cards inside a single CSS grid for uniform enterprise alignment."""
+def render_kpi_strip(cards: List[Dict[str, Any]], columns: int = 4):
+    """Render equal-height KPI cards inside a clean CSS grid (supports 2 or 4 columns)."""
+    grid_cls = "grc-kpi-grid-2" if columns == 2 else "grc-kpi-grid"
     items_html = []
     for c in cards:
         items_html.append(
@@ -685,12 +822,136 @@ def render_kpi_strip(cards: List[Dict[str, Any]]):
             f'</div>'
             f'</div>'
         )
-    render_html(f'<div class="grc-kpi-grid">{"".join(items_html)}</div>')
+    render_html(f'<div class="{grid_cls}">{"".join(items_html)}</div>')
 
 
 def render_kpi_card(symbol_title: str, value: Any, description: str, accent_color: str, icon_name: str):
     """Single KPI card helper preserved for compatibility."""
     render_kpi_strip([{"label": symbol_title, "value": value, "desc": description, "accent": accent_color, "icon": icon_name}])
+
+
+def render_beginner_health_summary(health_stats: Dict[str, Any], analytics: Dict[str, Any]):
+    """Beginner-friendly compliance health overview showing plain status without dense jargon."""
+    score = float(health_stats.get("health_score_pct", 0.0))
+    total_audits = analytics["total_audits"]
+    compliant_audits = analytics["compliant_audits"]
+    non_compliant_audits = analytics["non_compliant_audits"]
+    insufficient_audits = analytics["insufficient_audits"]
+
+    if total_audits == 0:
+        plain_title = "Ready for First Check"
+        plain_desc = "Run your first document check to see how well your policies line up."
+        ring_color = "#4F83E8"
+    elif non_compliant_audits == 0 and insufficient_audits == 0:
+        plain_title = "Looking Strong"
+        plain_desc = "All completed checks currently meet their requirements."
+        ring_color = "#10B981"
+    elif score >= 75:
+        plain_title = "Mostly On Track"
+        plain_desc = f"{compliant_audits} check(s) met requirements; {non_compliant_audits} found issues to fix."
+        ring_color = "#4F83E8"
+    elif score >= 50:
+        plain_title = "Needs Attention"
+        plain_desc = f"{non_compliant_audits} check(s) flagged gaps between your policies and rules."
+        ring_color = "#F59E0B"
+    else:
+        plain_title = "Action Recommended"
+        plain_desc = f"{non_compliant_audits} of {max(compliant_audits + non_compliant_audits, 1)} completed checks found serious gaps."
+        ring_color = "#EF4444"
+
+    radius = 44
+    circ = 2 * 3.14159265 * radius
+    clamped = max(0.0, min(100.0, score if total_audits > 0 else 0.0))
+    dash_filled = (clamped / 100.0) * circ
+    dash_empty = circ - dash_filled
+    score_display = f"{score:.0f}%" if total_audits > 0 else "--"
+
+    render_html(
+        f"""
+        <div>
+            <div class="grc-card-title">
+                <span class="grc-card-title-left">
+                    {lucide_svg("shield", "#35BFCB", 16)}
+                    <span>Your Compliance Health</span>
+                </span>
+            </div>
+            <div class="grc-health-top" style="border-bottom:none; padding-bottom:6px;">
+                <svg width="108" height="108" viewBox="0 0 110 110" style="flex-shrink:0;">
+                    <circle cx="55" cy="55" r="{radius}" fill="none" stroke="#1B2940" stroke-width="10" />
+                    <circle cx="55" cy="55" r="{radius}" fill="none" stroke="{ring_color}" stroke-width="10"
+                        stroke-linecap="round"
+                        stroke-dasharray="{dash_filled:.2f} {dash_empty:.2f}"
+                        transform="rotate(-90 55 55)" />
+                    <text x="55" y="53" text-anchor="middle" fill="#F1F5F9" font-size="20" font-weight="700" font-family="Inter, sans-serif">{score_display}</text>
+                    <text x="55" y="68" text-anchor="middle" fill="#94A3B8" font-size="8.5" font-weight="600" letter-spacing="0.06em" font-family="Inter, sans-serif">SCORE</text>
+                </svg>
+                <div style="min-width:0;">
+                    <div style="font-size:15px; font-weight:700; color:{ring_color}; margin-bottom:4px;">
+                        {html.escape(plain_title)}
+                    </div>
+                    <div style="font-size:13px; color:#CBD5E1; line-height:1.5;">
+                        {html.escape(plain_desc)}
+                    </div>
+                </div>
+            </div>
+        </div>
+        """
+    )
+
+
+def render_beginner_recent_checks(records: List[Dict[str, Any]], max_rows: int = 5):
+    """Beginner-friendly recent activity cards using clear non-technical labels."""
+    items_html = []
+    for r in records[:max_rows]:
+        status = str(r.get("status", "INSUFFICIENT_EVIDENCE")).upper()
+        if status == "COMPLIANT":
+            badge = '<span class="mi-pill mi-pill-ok">✓ Requirements Met</span>'
+        elif status == "NON_COMPLIANT":
+            badge = '<span class="mi-pill mi-pill-fail">✕ Issues Found</span>'
+        else:
+            badge = '<span class="mi-pill mi-pill-warn">⚠ Needs Review</span>'
+
+        title = html.escape((r.get("regulation_title") or "Compliance Check")[:68])
+        date_only = html.escape(str(r.get("timestamp", ""))[:16])
+        summary = html.escape((r.get("reason") or "Evaluation complete.")[:115])
+        items_html.append(
+            f'<div class="beg-recent-row">'
+            f'<div style="min-width:0;">'
+            f'<div class="beg-recent-title">{title}</div>'
+            f'<div class="beg-recent-sub">{summary}</div>'
+            f'</div>'
+            f'<div style="display:flex; flex-direction:column; align-items:flex-end; gap:4px; flex-shrink:0;">'
+            f'{badge}'
+            f'<span style="font-size:11px; color:#64748B;">{date_only}</span>'
+            f'</div>'
+            f'</div>'
+        )
+    render_html(f'<div>{"".join(items_html)}</div>')
+
+
+def render_beginner_status_cards(cards: List[Dict[str, Any]]):
+    """Beginner-friendly 4-card system status grid."""
+    items_html = []
+    for c in cards:
+        tone = c.get("tone", "ok")
+        pill_cls = (
+            "mi-pill-ok" if tone == "ok"
+            else ("mi-pill-fail" if tone == "fail" else ("mi-pill-warn" if tone == "warn" else "mi-pill-info"))
+        )
+        icon_color = (
+            "#10B981" if tone == "ok"
+            else ("#EF4444" if tone == "fail" else ("#F59E0B" if tone == "warn" else "#4F83E8"))
+        )
+        items_html.append(
+            f'<div class="beg-status-card">'
+            f'<div class="beg-status-top">'
+            f'<span class="beg-status-name">{lucide_svg(c.get("icon", "shield"), color=icon_color, size=16)} {html.escape(c["title"])}</span>'
+            f'<span class="mi-pill {pill_cls}">{html.escape(c["state"])}</span>'
+            f'</div>'
+            f'<div class="beg-status-desc">{html.escape(c["description"])}</div>'
+            f'</div>'
+        )
+    render_html(f'<div class="beg-status-grid">{"".join(items_html)}</div>')
 
 
 def render_compliance_health_widget(health_stats: Dict[str, Any], analytics: Dict[str, Any]):
@@ -998,8 +1259,8 @@ def build_risk_distribution_chart(risk_counts: Dict[str, int], height: int = 242
             tooltip=["Risk", "Count"],
         )
         .properties(height=height)
-        .configure_view(strokeWidth=0, fill="#151E2E")
-        .configure(background="#151E2E", padding={"left": 4, "right": 8, "top": 6, "bottom": 4})
+        .configure_view(strokeWidth=0, fill="#151F32")
+        .configure(background="#151F32", padding={"left": 4, "right": 8, "top": 6, "bottom": 4})
     )
 
 
@@ -1025,8 +1286,8 @@ def build_trend_chart(trend_rows: List[Dict[str, Any]], height: int = 242) -> al
             sort=alt.SortField("id_num"),
             title="Audit Run",
             axis=alt.Axis(
-                domainColor="#29364A",
-                tickColor="#29364A",
+                domainColor="#263449",
+                tickColor="#263449",
                 labelColor="#94A3B8",
                 titleColor="#64748B",
                 titleFontSize=10.5,
@@ -1070,8 +1331,8 @@ def build_trend_chart(trend_rows: List[Dict[str, Any]], height: int = 242) -> al
     return (
         (area + line + points)
         .properties(height=height)
-        .configure_view(strokeWidth=0, fill="#151E2E")
-        .configure(background="#151E2E", padding={"left": 4, "right": 8, "top": 6, "bottom": 4})
+        .configure_view(strokeWidth=0, fill="#151F32")
+        .configure(background="#151F32", padding={"left": 4, "right": 8, "top": 6, "bottom": 4})
     )
 
 
@@ -1087,12 +1348,47 @@ def build_evidence_quality_chart(analytics: Dict[str, Any], height: int = 195) -
         alt.Chart(df)
         .mark_bar(cornerRadiusTopLeft=3, cornerRadiusTopRight=3, width=32)
         .encode(
-            x=alt.X("Tier:N", title=None, axis=alt.Axis(domainColor="#29364A", tickSize=0, labelColor="#CBD5E1", labelAngle=0)),
+            x=alt.X("Tier:N", title=None, axis=alt.Axis(domainColor="#263449", tickSize=0, labelColor="#CBD5E1", labelAngle=0)),
             y=alt.Y("Count:Q", title="Citations", axis=alt.Axis(tickMinStep=1, gridColor="#212E42", domain=False, tickSize=0, labelColor="#94A3B8", titleColor="#64748B")),
             color=alt.Color("Tier:N", scale=scale, legend=None),
             tooltip=["Tier", "Count", "Percent"],
         )
         .properties(height=height)
-        .configure_view(strokeWidth=0, fill="#151E2E")
-        .configure(background="#151E2E")
+        .configure_view(strokeWidth=0, fill="#151F32")
+        .configure(background="#151F32")
+    )
+
+
+def build_beginner_summary_chart(analytics: Dict[str, Any], height: int = 215) -> alt.Chart:
+    """Simple, readable chart for Beginner Results & Insights using plain outcome buckets."""
+    df = pd.DataFrame([
+        {"Outcome": "Requirements Met", "Checks": analytics["compliant_audits"], "Order": 1},
+        {"Outcome": "Issues Found", "Checks": analytics["non_compliant_audits"], "Order": 2},
+        {"Outcome": "Needs Review", "Checks": analytics["insufficient_audits"], "Order": 3},
+    ])
+    scale = alt.Scale(
+        domain=["Requirements Met", "Issues Found", "Needs Review"],
+        range=["#10B981", "#EF4444", "#F59E0B"],
+    )
+    return (
+        alt.Chart(df)
+        .mark_bar(cornerRadiusEnd=4, height=24)
+        .encode(
+            x=alt.X(
+                "Checks:Q",
+                title="Number of Checks",
+                axis=alt.Axis(tickMinStep=1, format="d", gridColor="#212E42", domainColor="#263449", labelColor="#94A3B8", titleColor="#64748B"),
+            ),
+            y=alt.Y(
+                "Outcome:N",
+                sort=alt.SortField("Order"),
+                title=None,
+                axis=alt.Axis(domain=False, tickSize=0, labelColor="#F1F5F9", labelFontSize=12, labelOverlap=False, labelPadding=8),
+            ),
+            color=alt.Color("Outcome:N", scale=scale, legend=None),
+            tooltip=["Outcome", "Checks"],
+        )
+        .properties(height=height)
+        .configure_view(strokeWidth=0, fill="#151F32")
+        .configure(background="#151F32", padding={"left": 6, "right": 10, "top": 8, "bottom": 6})
     )
