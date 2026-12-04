@@ -139,6 +139,20 @@ def save_audit_record(
         return cursor.lastrowid
 
 
+def _deserialize_audit_row(row: sqlite3.Row) -> Dict[str, Any]:
+    """Convert an audit_history SQLite Row into a typed dict with parsed JSON fields."""
+    d = dict(row)
+    try:
+        d["findings"] = json.loads(d["findings"]) if d["findings"] else []
+    except Exception:
+        d["findings"] = []
+    try:
+        d["policy_sources"] = json.loads(d["policy_sources"]) if d["policy_sources"] else []
+    except Exception:
+        d["policy_sources"] = []
+    return d
+
+
 def get_audit_records(
     status_filter: Optional[str] = None,
     search_query: Optional[str] = None,
@@ -168,21 +182,23 @@ def get_audit_records(
 
         cursor.execute(query, params)
         rows = cursor.fetchall()
+        return [_deserialize_audit_row(r) for r in rows]
 
-        results = []
-        for r in rows:
-            d = dict(r)
-            try:
-                d["findings"] = json.loads(d["findings"]) if d["findings"] else []
-            except Exception:
-                d["findings"] = []
-            try:
-                d["policy_sources"] = json.loads(d["policy_sources"]) if d["policy_sources"] else []
-            except Exception:
-                d["policy_sources"] = []
-            results.append(d)
 
-        return results
+def get_audit_records_by_ids(audit_ids: List[int], db_path: Optional[str] = None) -> List[Dict[str, Any]]:
+    """Retrieve specific audit records matching the given IDs, preserving descending recency."""
+    if not audit_ids:
+        return []
+    init_audit_db(db_path)
+    placeholders = ",".join("?" for _ in audit_ids)
+    with get_db_connection(db_path) as conn:
+        cursor = conn.cursor()
+        cursor.execute(
+            f"SELECT * FROM audit_history WHERE id IN ({placeholders}) ORDER BY id DESC",
+            tuple(audit_ids),
+        )
+        rows = cursor.fetchall()
+        return [_deserialize_audit_row(r) for r in rows]
 
 
 def get_audit_by_id(audit_id: int, db_path: Optional[str] = None) -> Optional[Dict[str, Any]]:
@@ -192,18 +208,7 @@ def get_audit_by_id(audit_id: int, db_path: Optional[str] = None) -> Optional[Di
         cursor = conn.cursor()
         cursor.execute("SELECT * FROM audit_history WHERE id = ?", (audit_id,))
         row = cursor.fetchone()
-        if not row:
-            return None
-        d = dict(row)
-        try:
-            d["findings"] = json.loads(d["findings"]) if d["findings"] else []
-        except Exception:
-            d["findings"] = []
-        try:
-            d["policy_sources"] = json.loads(d["policy_sources"]) if d["policy_sources"] else []
-        except Exception:
-            d["policy_sources"] = []
-        return d
+        return _deserialize_audit_row(row) if row else None
 
 
 def delete_audit_record(audit_id: int, db_path: Optional[str] = None) -> bool:
@@ -228,7 +233,7 @@ def clear_all_audits(db_path: Optional[str] = None) -> int:
 
 
 def calculate_health_score(db_path: Optional[str] = None) -> Dict[str, Any]:
-    """Calculate aggregate compliance health score, risk ratings, and metrics."""
+    """Calculate aggregate compliance health score, risk ratings, evidence reliability, and trend."""
     init_audit_db(db_path)
     with get_db_connection(db_path) as conn:
         cursor = conn.cursor()
@@ -247,6 +252,9 @@ def calculate_health_score(db_path: Optional[str] = None) -> Dict[str, Any]:
             "rating_color": "#94a3b8",
             "high_risk_policies": [],
             "recent_trend": [],
+            "evidence_verified_count": 0,
+            "evidence_unverified_count": 0,
+            "evidence_verification_rate_pct": 100.0,
         }
 
     compliant_count = sum(1 for r in rows if r["status"] == "COMPLIANT")
@@ -254,10 +262,7 @@ def calculate_health_score(db_path: Optional[str] = None) -> Dict[str, Any]:
     insufficient_count = sum(1 for r in rows if r["status"] == "INSUFFICIENT_EVIDENCE")
 
     evaluated = compliant_count + non_compliant_count
-    if evaluated > 0:
-        health_score_pct = round((compliant_count / evaluated) * 100, 1)
-    else:
-        health_score_pct = 50.0  # Inconclusive fallback
+    health_score_pct = round((compliant_count / evaluated) * 100, 1) if evaluated > 0 else 50.0
 
     if health_score_pct >= 90:
         rating_label = "EXCELLENT (LOW RISK)"
@@ -272,24 +277,40 @@ def calculate_health_score(db_path: Optional[str] = None) -> Dict[str, Any]:
         rating_label = "CRITICAL NON-COMPLIANCE"
         rating_color = "#ef4444"
 
-    # Compute high-risk policies by parsing conflicting findings
+    # Compute high-risk policies & citation verification reliability across findings
     policy_conflict_counts: Dict[str, int] = {}
-    for r in rows:
-        if r["status"] == "NON_COMPLIANT":
-            try:
-                findings_list = json.loads(r["findings"]) if r["findings"] else []
-                for f in findings_list:
-                    doc = f.get("source_document")
-                    if doc and doc not in ("N/A", "Internal Policy Context", "None"):
-                        policy_conflict_counts[doc] = policy_conflict_counts.get(doc, 0) + 1
-            except Exception:
-                pass
+    verified_citations = 0
+    unverified_citations = 0
 
+    for r in rows:
+        try:
+            findings_list = json.loads(r["findings"]) if r["findings"] else []
+        except Exception:
+            findings_list = []
+
+        for f in findings_list:
+            if f.get("is_verified", True):
+                verified_citations += 1
+            else:
+                unverified_citations += 1
+
+            if r["status"] == "NON_COMPLIANT":
+                doc = f.get("source_document")
+                if doc and doc not in ("N/A", "Internal Policy Context", "None"):
+                    policy_conflict_counts[doc] = policy_conflict_counts.get(doc, 0) + 1
+
+    total_conflicts = sum(policy_conflict_counts.values())
     high_risk_policies = [
-        {"policy": p, "conflicts": c}
+        {
+            "policy": p,
+            "conflicts": c,
+            "risk_share_pct": round((c / total_conflicts) * 100, 1) if total_conflicts else 0.0,
+        }
         for p, c in sorted(policy_conflict_counts.items(), key=lambda x: x[1], reverse=True)
     ]
 
+    total_cit = verified_citations + unverified_citations
+    ev_rate = round((verified_citations / total_cit) * 100, 1) if total_cit > 0 else 100.0
     recent_trend = [r["status"] for r in rows[:10]]
 
     return {
@@ -302,12 +323,126 @@ def calculate_health_score(db_path: Optional[str] = None) -> Dict[str, Any]:
         "rating_color": rating_color,
         "high_risk_policies": high_risk_policies,
         "recent_trend": recent_trend,
+        "evidence_verified_count": verified_citations,
+        "evidence_unverified_count": unverified_citations,
+        "evidence_verification_rate_pct": ev_rate,
     }
 
 
-def export_audits_csv(db_path: Optional[str] = None) -> str:
-    """Generate CSV string of all audit history records."""
-    records = get_audit_records(limit=1000, db_path=db_path)
+# --- Unified Reporting System (PDF / CSV / JSON across Single, Batch & Historical Scopes) ---
+
+def _escape_pdf(text: Any) -> str:
+    """Escape HTML/XML entities for safe ReportLab rendering."""
+    if text is None:
+        return "N/A"
+    return str(text).replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
+
+
+def _build_pdf_styles() -> Dict[str, ParagraphStyle]:
+    """Return shared ReportLab typography styles across all compliance PDF reports."""
+    base = getSampleStyleSheet()
+    return {
+        "title": ParagraphStyle(
+            "PDFTitle",
+            parent=base["Title"],
+            fontName="Helvetica-Bold",
+            fontSize=17,
+            textColor=colors.HexColor("#1F4D78"),
+            alignment=0,
+            spaceAfter=4,
+        ),
+        "meta": ParagraphStyle(
+            "PDFMeta",
+            parent=base["Normal"],
+            fontName="Helvetica",
+            fontSize=8.8,
+            textColor=colors.HexColor("#4B5563"),
+            spaceAfter=6,
+        ),
+        "h2": ParagraphStyle(
+            "PDFH2",
+            parent=base["Heading2"],
+            fontName="Helvetica-Bold",
+            fontSize=11.5,
+            textColor=colors.HexColor("#1F4D78"),
+            spaceBefore=9,
+            spaceAfter=4,
+        ),
+        "body": ParagraphStyle(
+            "PDFBody",
+            parent=base["Normal"],
+            fontName="Helvetica",
+            fontSize=9.2,
+            leading=12.8,
+            spaceAfter=5,
+        ),
+        "quote": ParagraphStyle(
+            "PDFQuote",
+            parent=base["Normal"],
+            fontName="Helvetica-Oblique",
+            fontSize=8.8,
+            leading=12,
+            textColor=colors.HexColor("#374151"),
+            leftIndent=14,
+            spaceAfter=4,
+        ),
+        "badge": ParagraphStyle(
+            "PDFBadge",
+            parent=base["Normal"],
+            fontName="Helvetica-Bold",
+            fontSize=11.5,
+            alignment=1,
+            textColor=colors.white,
+        ),
+        "cell": ParagraphStyle(
+            "PDFCell",
+            parent=base["Normal"],
+            fontName="Helvetica",
+            fontSize=8,
+            leading=10.5,
+        ),
+        "cell_bold": ParagraphStyle(
+            "PDFCellBold",
+            parent=base["Normal"],
+            fontName="Helvetica-Bold",
+            fontSize=8,
+            leading=10.5,
+        ),
+    }
+
+
+def _create_pdf_doc(buffer: io.BytesIO) -> SimpleDocTemplate:
+    """Instantiate standardized letter-size ReportLab document template."""
+    return SimpleDocTemplate(
+        buffer,
+        pagesize=letter,
+        rightMargin=0.5 * inch,
+        leftMargin=0.5 * inch,
+        topMargin=0.5 * inch,
+        bottomMargin=0.5 * inch,
+    )
+
+
+def _resolve_export_records(
+    records: Optional[List[Dict[str, Any]]] = None,
+    audit_ids: Optional[List[int]] = None,
+    db_path: Optional[str] = None,
+) -> List[Dict[str, Any]]:
+    """Resolve target audit records from explicit list, ID subset, or full audit log."""
+    if records is not None:
+        return records
+    if audit_ids is not None:
+        return get_audit_records_by_ids(audit_ids, db_path=db_path)
+    return get_audit_records(limit=1000, db_path=db_path)
+
+
+def export_audits_csv(
+    records: Optional[List[Dict[str, Any]]] = None,
+    audit_ids: Optional[List[int]] = None,
+    db_path: Optional[str] = None,
+) -> str:
+    """Generate CSV export of scoped (single, batch, filtered, or full) audit records."""
+    target_records = _resolve_export_records(records=records, audit_ids=audit_ids, db_path=db_path)
     output = io.StringIO()
     writer = csv.writer(output)
     writer.writerow([
@@ -319,37 +454,41 @@ def export_audits_csv(db_path: Optional[str] = None) -> str:
         "Recommended Action",
         "Model Used",
         "Policy Sources Cited",
+        "Verified Citations",
+        "Unverified Citations",
         "Execution Time (s)",
     ])
 
-    for r in records:
+    for r in target_records:
         sources_str = ", ".join(r.get("policy_sources", []))
+        findings = r.get("findings", [])
+        ver_c = sum(1 for f in findings if f.get("is_verified", True))
+        unver_c = sum(1 for f in findings if not f.get("is_verified", True))
         writer.writerow([
-            r["id"],
-            r["timestamp"],
-            r["regulation_title"],
-            r["status"],
-            r["reason"],
-            r["recommended_action"],
-            r["model_used"],
+            r.get("id", ""),
+            r.get("timestamp", ""),
+            r.get("regulation_title", ""),
+            r.get("status", ""),
+            r.get("reason", ""),
+            r.get("recommended_action", ""),
+            r.get("model_used", ""),
             sources_str,
-            r["execution_time_seconds"],
+            ver_c,
+            unver_c,
+            r.get("execution_time_seconds", 0.0),
         ])
 
     return output.getvalue()
 
 
-def export_audits_json(db_path: Optional[str] = None) -> str:
-    """Generate pretty-printed JSON export of all audit history records."""
-    records = get_audit_records(limit=1000, db_path=db_path)
-    return json.dumps(records, indent=2, ensure_ascii=False)
-
-
-def _escape_pdf(text: Any) -> str:
-    """Escape HTML/XML entities for safe ReportLab rendering."""
-    if text is None:
-        return "N/A"
-    return str(text).replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
+def export_audits_json(
+    records: Optional[List[Dict[str, Any]]] = None,
+    audit_ids: Optional[List[int]] = None,
+    db_path: Optional[str] = None,
+) -> str:
+    """Generate pretty-printed JSON export of scoped audit records."""
+    target_records = _resolve_export_records(records=records, audit_ids=audit_ids, db_path=db_path)
+    return json.dumps(target_records, indent=2, ensure_ascii=False)
 
 
 def export_single_audit_pdf(audit_id: int, db_path: Optional[str] = None) -> bytes:
@@ -359,72 +498,12 @@ def export_single_audit_pdf(audit_id: int, db_path: Optional[str] = None) -> byt
         raise ValueError(f"Audit record #{audit_id} not found.")
 
     buffer = io.BytesIO()
-    doc = SimpleDocTemplate(
-        buffer,
-        pagesize=letter,
-        rightMargin=0.5 * inch,
-        leftMargin=0.5 * inch,
-        topMargin=0.5 * inch,
-        bottomMargin=0.5 * inch,
-    )
-
-    base = getSampleStyleSheet()
-    title_style = ParagraphStyle(
-        "PDFTitle",
-        parent=base["Title"],
-        fontName="Helvetica-Bold",
-        fontSize=18,
-        textColor=colors.HexColor("#1F4D78"),
-        alignment=0,
-        spaceAfter=4,
-    )
-    meta_style = ParagraphStyle(
-        "PDFMeta",
-        parent=base["Normal"],
-        fontName="Helvetica",
-        fontSize=9,
-        textColor=colors.HexColor("#4B5563"),
-        spaceAfter=8,
-    )
-    h2_style = ParagraphStyle(
-        "PDFH2",
-        parent=base["Heading2"],
-        fontName="Helvetica-Bold",
-        fontSize=12,
-        textColor=colors.HexColor("#1F4D78"),
-        spaceBefore=10,
-        spaceAfter=4,
-    )
-    body_style = ParagraphStyle(
-        "PDFBody",
-        parent=base["Normal"],
-        fontName="Helvetica",
-        fontSize=9.5,
-        leading=13,
-        spaceAfter=6,
-    )
-    quote_style = ParagraphStyle(
-        "PDFQuote",
-        parent=base["Normal"],
-        fontName="Helvetica-Oblique",
-        fontSize=9,
-        leading=12,
-        textColor=colors.HexColor("#374151"),
-        leftIndent=15,
-        spaceAfter=4,
-    )
-    badge_style = ParagraphStyle(
-        "PDFBadge",
-        parent=base["Normal"],
-        fontName="Helvetica-Bold",
-        fontSize=12,
-        alignment=1,
-        textColor=colors.white,
-    )
+    doc = _create_pdf_doc(buffer)
+    st_map = _build_pdf_styles()
 
     story = [
-        Paragraph("AI Compliance &amp; Policy Drift Monitor", title_style),
-        Paragraph(f"Official Statutory Compliance Audit Certificate &bull; Record #{record['id']}", meta_style),
+        Paragraph("AI Compliance &amp; Policy Drift Monitor", st_map["title"]),
+        Paragraph(f"Official Statutory Compliance Audit Certificate &bull; Record #{record['id']}", st_map["meta"]),
         HRFlowable(width="100%", thickness=1, color=colors.HexColor("#E5E7EB"), spaceBefore=0, spaceAfter=8),
     ]
 
@@ -439,7 +518,7 @@ def export_single_audit_pdf(audit_id: int, db_path: Optional[str] = None) -> byt
         banner_bg = colors.HexColor("#F59E0B")
         status_text = "VERDICT: INSUFFICIENT EVIDENCE (INCONCLUSIVE)"
 
-    banner_table = Table([[Paragraph(status_text, badge_style)]], colWidths=[7.5 * inch])
+    banner_table = Table([[Paragraph(status_text, st_map["badge"])]], colWidths=[7.5 * inch])
     banner_table.setStyle(TableStyle([
         ("BACKGROUND", (0, 0), (-1, -1), banner_bg),
         ("TOPPADDING", (0, 0), (-1, -1), 8),
@@ -449,15 +528,14 @@ def export_single_audit_pdf(audit_id: int, db_path: Optional[str] = None) -> byt
     ]))
     story.extend([banner_table, Spacer(1, 10)])
 
-    # Metadata Grid
     meta_data = [
         [
-            Paragraph("<b>Timestamp:</b> " + _escape_pdf(record.get("timestamp")), body_style),
-            Paragraph("<b>Model Used:</b> " + _escape_pdf(record.get("model_used")), body_style),
+            Paragraph("<b>Timestamp:</b> " + _escape_pdf(record.get("timestamp")), st_map["body"]),
+            Paragraph("<b>Model Used:</b> " + _escape_pdf(record.get("model_used")), st_map["body"]),
         ],
         [
-            Paragraph("<b>Policy Scope:</b> " + _escape_pdf(", ".join(record.get("policy_sources", [])) or "All Policies"), body_style),
-            Paragraph("<b>Latency:</b> " + f"{record.get('execution_time_seconds', 0.0)}s", body_style),
+            Paragraph("<b>Policy Scope:</b> " + _escape_pdf(", ".join(record.get("policy_sources", [])) or "All Indexed Policies"), st_map["body"]),
+            Paragraph("<b>Latency / Chunks:</b> " + f"{record.get('execution_time_seconds', 0.0)}s / {record.get('chunks_retrieved', 0)} chunks", st_map["body"]),
         ],
     ]
     meta_table = Table(meta_data, colWidths=[3.75 * inch, 3.75 * inch])
@@ -469,133 +547,84 @@ def export_single_audit_pdf(audit_id: int, db_path: Optional[str] = None) -> byt
     ]))
     story.extend([meta_table, Spacer(1, 8)])
 
-    # Regulation Section
-    story.append(Paragraph("1. Evaluated Statutory Regulation", h2_style))
-    story.append(Paragraph(f"<b>Title:</b> {_escape_pdf(record.get('regulation_title'))}", body_style))
-    story.append(Paragraph(f"<b>Provision Text:</b><br/>{_escape_pdf(record.get('regulation_text'))}", quote_style))
+    story.append(Paragraph("1. Evaluated Statutory Regulation", st_map["h2"]))
+    story.append(Paragraph(f"<b>Title:</b> {_escape_pdf(record.get('regulation_title'))}", st_map["body"]))
+    story.append(Paragraph(f"<b>Provision Text:</b><br/>{_escape_pdf(record.get('regulation_text'))}", st_map["quote"]))
     story.append(Spacer(1, 6))
 
-    # Executive Summary
-    story.append(Paragraph("2. Executive Legal Summary", h2_style))
-    story.append(Paragraph(_escape_pdf(record.get("reason")), body_style))
+    story.append(Paragraph("2. Executive Legal Summary", st_map["h2"]))
+    story.append(Paragraph(_escape_pdf(record.get("reason")), st_map["body"]))
     story.append(Spacer(1, 6))
 
-    # Findings
-    story.append(Paragraph("3. Detailed Discrepancies &amp; Verbatim Citations", h2_style))
+    story.append(Paragraph("3. Evidence-Verified Discrepancies &amp; Citations", st_map["h2"]))
     findings = record.get("findings", [])
     if not findings:
-        story.append(Paragraph("No individual discrepancy citations identified.", body_style))
+        story.append(Paragraph("No individual discrepancy citations identified.", st_map["body"]))
     else:
         for idx, f in enumerate(findings):
             prov = _escape_pdf(f.get("regulatory_provision", "Provision"))
             doc_name = _escape_pdf(f.get("source_document", "Policy Context"))
             quote = _escape_pdf(f.get("exact_quotation", "None"))
             disc = _escape_pdf(f.get("discrepancy", "N/A"))
-            story.append(Paragraph(f"<b>Finding #{idx+1}: {prov}</b> [Document: <i>{doc_name}</i>]", body_style))
+            is_ver = f.get("is_verified", True)
+            ver_badge = "<font color='#10B981'>[VERIFIED]</font>" if is_ver else "<font color='#EF4444'>[UNVERIFIED CITATION]</font>"
+            story.append(Paragraph(f"<b>Finding #{idx+1}: {prov}</b> [Document: <i>{doc_name}</i>] {ver_badge}", st_map["body"]))
             if quote and quote.lower() not in ("none", "n/a"):
-                story.append(Paragraph(f"Flagged Text: &ldquo;{quote}&rdquo;", quote_style))
-            story.append(Paragraph(f"Discrepancy: {disc}", body_style))
+                story.append(Paragraph(f"Flagged Text: &ldquo;{quote}&rdquo;", st_map["quote"]))
+            story.append(Paragraph(f"Discrepancy: {disc}", st_map["body"]))
             story.append(Spacer(1, 4))
 
-    # Recommended Action
-    story.append(Paragraph("4. Recommended Remediation Prescription", h2_style))
-    story.append(Paragraph(_escape_pdf(record.get("recommended_action") or "No remediation required."), body_style))
+    story.append(Paragraph("4. Recommended Remediation Prescription", st_map["h2"]))
+    story.append(Paragraph(_escape_pdf(record.get("recommended_action") or "No remediation required."), st_map["body"]))
     story.append(Spacer(1, 10))
 
-    # Footer Notice
     story.append(HRFlowable(width="100%", thickness=0.5, color=colors.HexColor("#E5E7EB"), spaceBefore=4, spaceAfter=4))
-    story.append(Paragraph("Legal Notice: This automated screening report is generated by the AI Compliance &amp; Policy Drift Monitor. It should be reviewed by qualified legal counsel prior to formal statutory filings.", meta_style))
+    story.append(Paragraph("Legal Notice: Generated by the offline AI Compliance &amp; Policy Drift Monitor. Review with qualified legal counsel prior to statutory filings.", st_map["meta"]))
 
     doc.build(story)
     return buffer.getvalue()
 
 
-def export_audits_pdf(records: Optional[List[Dict[str, Any]]] = None, db_path: Optional[str] = None) -> bytes:
-    """Generate a multi-audit summary PDF report covering all filtered records and overall Health Score."""
-    if records is None:
-        records = get_audit_records(limit=100, db_path=db_path)
-
+def export_audits_pdf(
+    records: Optional[List[Dict[str, Any]]] = None,
+    audit_ids: Optional[List[int]] = None,
+    report_title: Optional[str] = None,
+    db_path: Optional[str] = None,
+) -> bytes:
+    """Generate a consolidated PDF compliance report across batch, filtered, or historical records."""
+    target_records = _resolve_export_records(records=records, audit_ids=audit_ids, db_path=db_path)
     stats = calculate_health_score(db_path=db_path)
 
     buffer = io.BytesIO()
-    doc = SimpleDocTemplate(
-        buffer,
-        pagesize=letter,
-        rightMargin=0.5 * inch,
-        leftMargin=0.5 * inch,
-        topMargin=0.5 * inch,
-        bottomMargin=0.5 * inch,
-    )
-
-    base = getSampleStyleSheet()
-    title_style = ParagraphStyle(
-        "PDFTitle",
-        parent=base["Title"],
-        fontName="Helvetica-Bold",
-        fontSize=18,
-        textColor=colors.HexColor("#1F4D78"),
-        alignment=0,
-        spaceAfter=4,
-    )
-    meta_style = ParagraphStyle(
-        "PDFMeta",
-        parent=base["Normal"],
-        fontName="Helvetica",
-        fontSize=9,
-        textColor=colors.HexColor("#4B5563"),
-        spaceAfter=8,
-    )
-    h2_style = ParagraphStyle(
-        "PDFH2",
-        parent=base["Heading2"],
-        fontName="Helvetica-Bold",
-        fontSize=12,
-        textColor=colors.HexColor("#1F4D78"),
-        spaceBefore=8,
-        spaceAfter=4,
-    )
-    table_cell = ParagraphStyle(
-        "PDFCell",
-        parent=base["Normal"],
-        fontName="Helvetica",
-        fontSize=8,
-        leading=10,
-    )
-    table_cell_bold = ParagraphStyle(
-        "PDFCellBold",
-        parent=base["Normal"],
-        fontName="Helvetica-Bold",
-        fontSize=8,
-        leading=10,
-    )
-
+    doc = _create_pdf_doc(buffer)
+    st_map = _build_pdf_styles()
     now_str = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+    subtitle = _escape_pdf(report_title or "Comprehensive Compliance Audit Log & Executive Posture Report")
 
     story = [
-        Paragraph("AI Compliance &amp; Policy Drift Monitor", title_style),
-        Paragraph(f"Comprehensive Compliance Audit Log &amp; Executive Posture Report &bull; Generated: {now_str}", meta_style),
+        Paragraph("AI Compliance &amp; Policy Drift Monitor", st_map["title"]),
+        Paragraph(f"{subtitle} &bull; Generated: {now_str}", st_map["meta"]),
         HRFlowable(width="100%", thickness=1, color=colors.HexColor("#E5E7EB"), spaceBefore=0, spaceAfter=8),
-        Paragraph("1. Executive Compliance Health Score", h2_style),
+        Paragraph("1. Executive Compliance Health Score", st_map["h2"]),
     ]
 
-    # Health Score KPI Table
     kpi_data = [
         [
-            Paragraph("<b>Overall Compliance Score</b>", table_cell_bold),
-            Paragraph("<b>Total Audits</b>", table_cell_bold),
-            Paragraph("<b>Passed (Compliant)</b>", table_cell_bold),
-            Paragraph("<b>Violations (Non-Compliant)</b>", table_cell_bold),
-            Paragraph("<b>Inconclusive</b>", table_cell_bold),
+            Paragraph("<b>Overall Score</b>", st_map["cell_bold"]),
+            Paragraph("<b>Total Audits</b>", st_map["cell_bold"]),
+            Paragraph("<b>Compliant</b>", st_map["cell_bold"]),
+            Paragraph("<b>Violations</b>", st_map["cell_bold"]),
+            Paragraph("<b>Citation Verification</b>", st_map["cell_bold"]),
         ],
         [
-            Paragraph(f"<font size=12 color='{stats['rating_color']}'><b>{stats['health_score_pct']}%</b></font><br/>{stats['rating_label']}", table_cell),
-            Paragraph(str(stats["total_audits"]), table_cell),
-            Paragraph(str(stats["compliant_count"]), table_cell),
-            Paragraph(str(stats["non_compliant_count"]), table_cell),
-            Paragraph(str(stats["insufficient_count"]), table_cell),
+            Paragraph(f"<font size=12 color='{stats['rating_color']}'><b>{stats['health_score_pct']}%</b></font><br/>{stats['rating_label']}", st_map["cell"]),
+            Paragraph(str(stats["total_audits"]), st_map["cell"]),
+            Paragraph(str(stats["compliant_count"]), st_map["cell"]),
+            Paragraph(str(stats["non_compliant_count"]), st_map["cell"]),
+            Paragraph(f"<b>{stats['evidence_verification_rate_pct']}%</b><br/>({stats['evidence_verified_count']} verified)", st_map["cell"]),
         ]
     ]
-    kpi_table = Table(kpi_data, colWidths=[2.2 * inch, 1.3 * inch, 1.3 * inch, 1.4 * inch, 1.3 * inch])
+    kpi_table = Table(kpi_data, colWidths=[2.1 * inch, 1.15 * inch, 1.15 * inch, 1.25 * inch, 1.85 * inch])
     kpi_table.setStyle(TableStyle([
         ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#F3F4F6")),
         ("GRID", (0, 0), (-1, -1), 0.5, colors.HexColor("#D1D5DB")),
@@ -606,18 +635,17 @@ def export_audits_pdf(records: Optional[List[Dict[str, Any]]] = None, db_path: O
     ]))
     story.extend([kpi_table, Spacer(1, 10)])
 
-    # High-Risk Policies section
     high_risk = stats.get("high_risk_policies", [])
     if high_risk:
-        story.append(Paragraph("High-Risk Internal Policies with Repeated Non-Compliance Conflicts:", h2_style))
-        hr_data = [[Paragraph("<b>Internal Document</b>", table_cell_bold), Paragraph("<b>Conflict Count</b>", table_cell_bold), Paragraph("<b>Action Required</b>", table_cell_bold)]]
+        story.append(Paragraph("High-Risk Internal Policies with Active Statutory Conflicts:", st_map["h2"]))
+        hr_data = [[Paragraph("<b>Internal Document</b>", st_map["cell_bold"]), Paragraph("<b>Conflicts (Share)</b>", st_map["cell_bold"]), Paragraph("<b>Action Required</b>", st_map["cell_bold"])]]
         for p in high_risk[:5]:
             hr_data.append([
-                Paragraph(_escape_pdf(p["policy"]), table_cell),
-                Paragraph(f"<font color='red'><b>{p['conflicts']} conflicts</b></font>", table_cell),
-                Paragraph("Amend policy clauses to align with statutory mandates", table_cell),
+                Paragraph(_escape_pdf(p["policy"]), st_map["cell"]),
+                Paragraph(f"<font color='red'><b>{p['conflicts']} ({p.get('risk_share_pct', 0)}%)</b></font>", st_map["cell"]),
+                Paragraph("Amend policy clauses to align with statutory mandates", st_map["cell"]),
             ])
-        hr_table = Table(hr_data, colWidths=[2.5 * inch, 1.5 * inch, 3.5 * inch])
+        hr_table = Table(hr_data, colWidths=[2.5 * inch, 1.6 * inch, 3.4 * inch])
         hr_table.setStyle(TableStyle([
             ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#FEE2E2")),
             ("GRID", (0, 0), (-1, -1), 0.5, colors.HexColor("#FECACA")),
@@ -626,31 +654,30 @@ def export_audits_pdf(records: Optional[List[Dict[str, Any]]] = None, db_path: O
         ]))
         story.extend([hr_table, Spacer(1, 10)])
 
-    # Audit Records Table
-    story.append(Paragraph(f"2. Audit Log Records ({len(records)} record(s) included)", h2_style))
+    story.append(Paragraph(f"2. Audit Log Records ({len(target_records)} record(s) included)", st_map["h2"]))
     log_data = [[
-        Paragraph("<b>#</b>", table_cell_bold),
-        Paragraph("<b>Timestamp</b>", table_cell_bold),
-        Paragraph("<b>Regulation Title</b>", table_cell_bold),
-        Paragraph("<b>Verdict</b>", table_cell_bold),
-        Paragraph("<b>Executive Summary &amp; Remediation</b>", table_cell_bold),
+        Paragraph("<b>#</b>", st_map["cell_bold"]),
+        Paragraph("<b>Timestamp</b>", st_map["cell_bold"]),
+        Paragraph("<b>Regulation Title</b>", st_map["cell_bold"]),
+        Paragraph("<b>Verdict</b>", st_map["cell_bold"]),
+        Paragraph("<b>Executive Summary &amp; Remediation</b>", st_map["cell_bold"]),
     ]]
 
-    for r in records:
+    for r in target_records:
         status_color = "#10B981" if r["status"] == "COMPLIANT" else ("#EF4444" if r["status"] == "NON_COMPLIANT" else "#F59E0B")
         summary_text = f"<b>Reason:</b> {_escape_pdf(r.get('reason'))}"
         if r.get("recommended_action"):
             summary_text += f"<br/><b>Action:</b> {_escape_pdf(r.get('recommended_action'))}"
 
         log_data.append([
-            Paragraph(str(r["id"]), table_cell),
-            Paragraph(_escape_pdf(r["timestamp"]), table_cell),
-            Paragraph(_escape_pdf(r.get("regulation_title") or "Regulation"), table_cell),
-            Paragraph(f"<font color='{status_color}'><b>{r['status']}</b></font>", table_cell),
-            Paragraph(summary_text, table_cell),
+            Paragraph(str(r["id"]), st_map["cell"]),
+            Paragraph(_escape_pdf(r["timestamp"]), st_map["cell"]),
+            Paragraph(_escape_pdf(r.get("regulation_title") or "Regulation"), st_map["cell"]),
+            Paragraph(f"<font color='{status_color}'><b>{r['status']}</b></font>", st_map["cell"]),
+            Paragraph(summary_text, st_map["cell"]),
         ])
 
-    log_table = Table(log_data, colWidths=[0.4 * inch, 1.2 * inch, 2.0 * inch, 1.3 * inch, 2.6 * inch])
+    log_table = Table(log_data, colWidths=[0.4 * inch, 1.2 * inch, 2.0 * inch, 1.3 * inch, 2.6 * inch], repeatRows=1)
     log_table.setStyle(TableStyle([
         ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#F3F4F6")),
         ("GRID", (0, 0), (-1, -1), 0.5, colors.HexColor("#E5E7EB")),
@@ -661,10 +688,51 @@ def export_audits_pdf(records: Optional[List[Dict[str, Any]]] = None, db_path: O
     story.extend([log_table, Spacer(1, 10)])
 
     story.append(HRFlowable(width="100%", thickness=0.5, color=colors.HexColor("#E5E7EB"), spaceBefore=4, spaceAfter=4))
-    story.append(Paragraph("AI Compliance &amp; Policy Drift Monitor &bull; Offline Architecture (Ollama + Local Qdrant) &bull; MDC-AI-301", meta_style))
+    story.append(Paragraph("AI Compliance &amp; Policy Drift Monitor &bull; Offline Architecture (Ollama + Local Qdrant) &bull; MDC-AI-301", st_map["meta"]))
 
     doc.build(story)
     return buffer.getvalue()
+
+
+def generate_report(
+    export_format: str = "pdf",
+    scope: str = "history",
+    audit_id: Optional[int] = None,
+    audit_ids: Optional[List[int]] = None,
+    records: Optional[List[Dict[str, Any]]] = None,
+    report_title: Optional[str] = None,
+    db_path: Optional[str] = None,
+) -> bytes | str:
+    """Unified report generator dispatching PDF, CSV, or JSON for single, batch, or historical scopes."""
+    fmt = export_format.strip().lower()
+    sc = scope.strip().lower()
+
+    if sc == "single":
+        if audit_id is None:
+            raise ValueError("audit_id is required when scope='single'.")
+        if fmt == "pdf":
+            return export_single_audit_pdf(audit_id, db_path=db_path)
+        rec = get_audit_by_id(audit_id, db_path=db_path)
+        if not rec:
+            raise ValueError(f"Audit record #{audit_id} not found.")
+        if fmt == "csv":
+            return export_audits_csv(records=[rec], db_path=db_path)
+        if fmt == "json":
+            return export_audits_json(records=[rec], db_path=db_path)
+        raise ValueError(f"Unsupported export format: {export_format}")
+
+    if fmt == "pdf":
+        return export_audits_pdf(
+            records=records,
+            audit_ids=audit_ids,
+            report_title=report_title,
+            db_path=db_path,
+        )
+    if fmt == "csv":
+        return export_audits_csv(records=records, audit_ids=audit_ids, db_path=db_path)
+    if fmt == "json":
+        return export_audits_json(records=records, audit_ids=audit_ids, db_path=db_path)
+    raise ValueError(f"Unsupported export format: {export_format}")
 
 
 def seed_mock_history_if_empty(db_path: Optional[str] = None):

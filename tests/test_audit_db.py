@@ -172,6 +172,62 @@ class TestAuditDB(unittest.TestCase):
         self.assertEqual(deleted_count, 1)
         self.assertEqual(len(audit_db.get_audit_records(db_path=self.db_path)), 0)
 
+    def test_unified_reporting_and_batch_ids(self):
+        """Test Unified Reporting System across single, batch IDs, and filtered history scopes."""
+        id1 = audit_db.save_audit_record(
+            regulation_text="Clause 1: Erasure in 30 days",
+            status="NON_COMPLIANT",
+            reason="Soft-deleted 12 months",
+            findings=[{"source_document": "POL-001.txt", "is_verified": True, "exact_quotation": "12 months", "discrepancy": "Too long"}],
+            regulation_title="Batch Clause 1",
+            db_path=self.db_path,
+        )
+        id2 = audit_db.save_audit_record(
+            regulation_text="Clause 2: MFA required",
+            status="COMPLIANT",
+            reason="MFA enforced",
+            findings=[{"source_document": "POL-003.txt", "is_verified": False, "exact_quotation": "hallucinated", "discrepancy": "None"}],
+            regulation_title="Batch Clause 2",
+            db_path=self.db_path,
+        )
+        _id3 = audit_db.save_audit_record(
+            regulation_text="Unrelated Historical Audit",
+            status="COMPLIANT",
+            reason="Old audit",
+            regulation_title="Old Audit",
+            db_path=self.db_path,
+        )
+
+        # Verify batch retrieval by exact IDs excludes _id3
+        batch_recs = audit_db.get_audit_records_by_ids([id1, id2], db_path=self.db_path)
+        self.assertEqual([r["id"] for r in batch_recs], [id2, id1])
+
+        # Health score includes risk_share_pct & evidence verification rate (1 verified / 2 total = 50.0%)
+        stats = audit_db.calculate_health_score(db_path=self.db_path)
+        self.assertEqual(stats["evidence_verified_count"], 1)
+        self.assertEqual(stats["evidence_unverified_count"], 1)
+        self.assertEqual(stats["evidence_verification_rate_pct"], 50.0)
+        self.assertEqual(stats["high_risk_policies"][0]["risk_share_pct"], 100.0)
+
+        # Single scope across PDF, CSV, JSON
+        self.assertTrue(audit_db.generate_report("pdf", scope="single", audit_id=id1, db_path=self.db_path).startswith(b"%PDF"))
+        single_csv = audit_db.generate_report("csv", scope="single", audit_id=id1, db_path=self.db_path)
+        self.assertIn("Batch Clause 1", single_csv)
+        self.assertNotIn("Old Audit", single_csv)
+        single_json = json.loads(audit_db.generate_report("json", scope="single", audit_id=id1, db_path=self.db_path))
+        self.assertEqual(len(single_json), 1)
+
+        # Batch scope across PDF, CSV, JSON
+        batch_pdf = audit_db.generate_report("pdf", scope="batch", audit_ids=[id1, id2], report_title="Test Batch", db_path=self.db_path)
+        self.assertTrue(batch_pdf.startswith(b"%PDF"))
+        batch_csv = audit_db.generate_report("csv", scope="batch", audit_ids=[id1, id2], db_path=self.db_path)
+        self.assertIn("Batch Clause 1", batch_csv)
+        self.assertIn("Batch Clause 2", batch_csv)
+        self.assertNotIn("Old Audit", batch_csv)
+
+        with self.assertRaises(ValueError):
+            audit_db.generate_report("xml", scope="history", db_path=self.db_path)
+
 
 if __name__ == "__main__":
     unittest.main()

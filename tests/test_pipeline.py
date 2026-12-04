@@ -184,16 +184,16 @@ class TestPhase1LocalPipeline(unittest.TestCase):
         shutil.rmtree(temp_dir, ignore_errors=True)
 
     def test_7_privacy_cloud_verification(self):
-        """Test 7: Verify zero active cloud AI API dependencies in code."""
-        with open("ai_studio_code.py", "r", encoding="utf-8") as f:
-            code = f.read()
-
+        """Test 7: Verify zero active cloud AI API dependencies across core modules."""
         cloud_keywords = ["GoogleGenAI", "GoogleGenAIEmbedding", "google.generativeai", "openai", "anthropic"]
-        for kw in cloud_keywords:
-            self.assertNotIn(
-                kw, code,
-                f"Cloud AI dependency '{kw}' found in active compliance pipeline code!"
-            )
+        for fname in ("ai_studio_code.py", "compliance_core.py"):
+            with open(fname, "r", encoding="utf-8") as f:
+                code = f.read()
+            for kw in cloud_keywords:
+                self.assertNotIn(
+                    kw, code,
+                    f"Cloud AI dependency '{kw}' found in active compliance pipeline file '{fname}'!"
+                )
 
 
 if __name__ == "__main__":

@@ -262,6 +262,169 @@ class TestComplianceEngine(unittest.TestCase):
             mock_warn.assert_called_with("⚠️ Audit Verdict: INSUFFICIENT EVIDENCE")
             mock_info.assert_any_call("Incomplete output from model.")
 
+    def test_unified_input_preparation_and_benchmarks(self):
+        """Test unified prepare_regulatory_items across text, multi-clause, 2+ PDFs, and benchmark suites."""
+        import io
+        from reportlab.pdfgen import canvas
+        import compliance_core
+
+        # 1. Multi-clause text via '---'
+        multi_txt = "Section 1: Erase in 30 days.\n---\nSection 2: Require MFA."
+        items = compliance_core.prepare_regulatory_items("text", raw_text=multi_txt)
+        self.assertEqual(len(items), 2)
+        self.assertIn("Erase in 30 days", items[0]["text"])
+
+        # 2. Multiple PDFs (individual vs merged)
+        class MockUploaded(io.BytesIO):
+            def __init__(self, data: bytes, name: str):
+                super().__init__(data)
+                self.name = name
+                self.size = len(data)
+
+        pdf1_buf = io.BytesIO()
+        c1 = canvas.Canvas(pdf1_buf)
+        c1.drawString(80, 750, "Directive Alpha: Data Deletion 30 days")
+        c1.save()
+        pdf2_buf = io.BytesIO()
+        c2 = canvas.Canvas(pdf2_buf)
+        c2.drawString(80, 750, "Directive Beta: Mandatory Supplier MFA")
+        c2.save()
+
+        f1 = MockUploaded(pdf1_buf.getvalue(), "alpha.pdf")
+        f2 = MockUploaded(pdf2_buf.getvalue(), "beta.pdf")
+
+        indiv_items = compliance_core.prepare_regulatory_items("files", uploaded_files=[f1, f2], multi_file_strategy="individual")
+        self.assertEqual(len(indiv_items), 2)
+        self.assertEqual(indiv_items[0]["source_name"], "alpha.pdf")
+        self.assertIn("Directive Alpha", indiv_items[0]["text"])
+
+        merged_items = compliance_core.prepare_regulatory_items("files", uploaded_files=[f1, f2], multi_file_strategy="merge")
+        self.assertEqual(len(merged_items), 1)
+        self.assertEqual(merged_items[0]["source_type"], "merged")
+        self.assertIn("Directive Alpha", merged_items[0]["text"])
+        self.assertIn("Directive Beta", merged_items[0]["text"])
+
+        # 3. Canonical benchmarks shared by Drift & Suite
+        drift_presets = compliance_core.get_drift_presets()
+        batch_suites = compliance_core.get_batch_suites()
+        self.assertEqual(len(drift_presets), len(batch_suites))
+        suite_name = next(iter(batch_suites.keys()))
+        suite_items = compliance_core.prepare_regulatory_items("suite", suite_name=suite_name)
+        self.assertGreaterEqual(len(suite_items), 2)
+
+    def test_hybrid_retrieval_source_attribution_and_unified_audit_engine(self):
+        """Test PolicyRetrievalEngine hybrid ranking, source correction, and ComplianceAuditEngine batch/single flows."""
+        from types import SimpleNamespace
+        import audit_db
+        import compliance_core
+
+        class MockNodeWithScore:
+            def __init__(self, text: str, score: float, file_name: str):
+                self._text = text
+                self.score = score
+                self.node = SimpleNamespace(metadata={"file_name": file_name})
+
+            def get_content(self):
+                return self._text
+
+        n_generic = MockNodeWithScore("Employees must complete annual workplace safety training.", 0.72, "POL-SAFETY.txt")
+        n_relevant = MockNodeWithScore(
+            "User accounts are soft-deleted and archived for 12 months before purging.",
+            0.70,
+            "POL-001-data-retention.txt",
+        )
+
+        class MockRetriever:
+            def retrieve(self, _q):
+                return [n_generic, n_relevant]
+
+        class MockIndex:
+            def as_retriever(self, similarity_top_k=100):
+                self.last_k = similarity_top_k
+                return MockRetriever()
+
+        class MockLLM:
+            def complete(self, prompt):
+                # Ensure attributed context includes explicit [Source: ...] header
+                self.last_prompt = prompt
+                return SimpleNamespace(
+                    text="""{
+                        "status": "NON_COMPLIANT",
+                        "reason": "Retention archive lasts 12 months instead of 30 days.",
+                        "findings": [
+                            {
+                                "source_document": "Internal Policy Context",
+                                "exact_quotation": "soft-deleted and archived for 12 months",
+                                "regulatory_provision": "Section 4.1",
+                                "discrepancy": "12 months > 30 days",
+                                "recommended_action": "Purge in 30 days",
+                                "confidence_assessment": "High"
+                            },
+                            {
+                                "source_document": "POL-SAFETY.txt",
+                                "exact_quotation": "annual workplace safety training",
+                                "regulatory_provision": "Sec 9",
+                                "discrepancy": "Unrelated",
+                                "recommended_action": "None",
+                                "confidence_assessment": "Low"
+                            }
+                        ],
+                        "recommended_action": "Update retention timeline."
+                    }"""
+                )
+
+        mock_index = MockIndex()
+        mock_llm = MockLLM()
+
+        # Verify hybrid ranking puts n_relevant ahead of n_generic due to matching query keywords
+        ranked_nodes, stats = compliance_core.PolicyRetrievalEngine.retrieve_and_rank(
+            index=mock_index,
+            query_text="Soft-deleted user data archived beyond 30 days is prohibited before purging.",
+            total_points=2,
+        )
+        self.assertEqual(mock_index.last_k, 100)
+        self.assertEqual(ranked_nodes[0].node.metadata["file_name"], "POL-001-data-retention.txt")
+        self.assertEqual(stats["corpus_coverage_pct"], 100.0)
+
+        temp_dir = tempfile.mkdtemp(prefix="test_engine_db_")
+        try:
+            db_path = os.path.join(temp_dir, "engine_test.db")
+            batch_items = [
+                {"title": "PDF 1: Privacy", "text": "Delete personal data permanently, no soft-deleted 12 months archive."},
+                {"title": "PDF 2: Safety", "text": "Confirm annual workplace safety training."},
+            ]
+            seen_progress = []
+            batch_res = compliance_core.ComplianceAuditEngine.run_batch_audit(
+                items=batch_items,
+                index=mock_index,
+                llm=mock_llm,
+                total_indexed_points=2,
+                selected_llm="mock-qwen3",
+                selected_embed="BAAI/bge-small-en-v1.5",
+                active_embed_dim=384,
+                progress_callback=lambda s, t, title: seen_progress.append((s, t, title)),
+                save_to_db=True,
+                db_path=db_path,
+            )
+
+            self.assertEqual(len(seen_progress), 2)
+            self.assertEqual(batch_res["total_count"], 2)
+            self.assertEqual(len(batch_res["audit_ids"]), 2)
+            self.assertIn("[Source: POL-001-data-retention.txt]", mock_llm.last_prompt)
+
+            # First finding had generic 'Internal Policy Context'; verify auto-resolution to exact node file!
+            f0 = batch_res["results"][0]["verified_findings"][0]
+            self.assertTrue(f0["is_verified"])
+            self.assertEqual(f0["source_document"], "POL-001-data-retention.txt")
+            self.assertEqual(f0["attribution_status"], "auto_resolved")
+            self.assertEqual(batch_res["evidence_summary"]["evidence_confidence_pct"], 100.0)
+
+            # Unified export on batch IDs generates valid PDF
+            batch_pdf = audit_db.generate_report("pdf", scope="batch", audit_ids=batch_res["audit_ids"], db_path=db_path)
+            self.assertTrue(batch_pdf.startswith(b"%PDF"))
+        finally:
+            shutil.rmtree(temp_dir, ignore_errors=True)
+
 
 if __name__ == "__main__":
     unittest.main()
