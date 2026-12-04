@@ -5,6 +5,7 @@ capabilities for compliance audit records across the application lifecycle.
 """
 
 import os
+import re
 import json
 import sqlite3
 import csv
@@ -331,11 +332,43 @@ def calculate_health_score(db_path: Optional[str] = None) -> Dict[str, Any]:
 
 # --- Unified Reporting System (PDF / CSV / JSON across Single, Batch & Historical Scopes) ---
 
-def _escape_pdf(text: Any) -> str:
-    """Escape HTML/XML entities for safe ReportLab rendering."""
+def is_certificate_eligible(record: Optional[Dict[str, Any]]) -> Tuple[bool, str]:
+    """Validate whether an audit record is eligible for a formal single-audit PDF certificate/report.
+
+    Incomplete, inconclusive, or failed/unparseable audits must not receive compliance certificates.
+    """
+    if not record:
+        return False, "Audit record not found."
+    status = str(record.get("status", "")).strip().upper()
+    reason = str(record.get("reason", "")).lower()
+
+    if "could not be parsed" in reason or "returned an empty response" in reason or "parse error" in reason:
+        return False, "Cannot issue certificate: the underlying AI evaluation failed to produce valid output."
+    if status not in ("COMPLIANT", "NON_COMPLIANT"):
+        return False, f"Cannot issue certificate for incomplete or inconclusive audit status ({status or 'UNKNOWN'})."
+    return True, "Eligible"
+
+
+def _wrap_long_tokens(text: str, width: int = 60) -> str:
+    """Insert break spaces into ultra-long unbroken tokens so ReportLab wraps table cells safely."""
+    parts = []
+    for token in text.split(" "):
+        if len(token) > width:
+            parts.extend(token[i:i + width] for i in range(0, len(token), width))
+        else:
+            parts.append(token)
+    return " ".join(parts)
+
+
+def _escape_pdf(text: Any, max_len: Optional[int] = None) -> str:
+    """Strip invalid XML control characters, break long tokens, and escape entities for ReportLab."""
     if text is None:
         return "N/A"
-    return str(text).replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
+    cleaned = re.sub(r"[\x00-\x08\x0b\x0c\x0e-\x1f]", "", str(text))
+    if max_len and len(cleaned) > max_len:
+        cleaned = cleaned[:max_len].rstrip() + "..."
+    cleaned = _wrap_long_tokens(cleaned, width=60)
+    return cleaned.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
 
 
 def _build_pdf_styles() -> Dict[str, ParagraphStyle]:
@@ -492,31 +525,34 @@ def export_audits_json(
 
 
 def export_single_audit_pdf(audit_id: int, db_path: Optional[str] = None) -> bytes:
-    """Generate a formal PDF compliance audit certificate for a single audit."""
+    """Generate a formal PDF Compliance Certificate (COMPLIANT) or Non-Compliance Report (NON_COMPLIANT)."""
     record = get_audit_by_id(audit_id, db_path=db_path)
     if not record:
         raise ValueError(f"Audit record #{audit_id} not found.")
+
+    eligible, reason_msg = is_certificate_eligible(record)
+    if not eligible:
+        raise ValueError(reason_msg)
 
     buffer = io.BytesIO()
     doc = _create_pdf_doc(buffer)
     st_map = _build_pdf_styles()
 
-    story = [
-        Paragraph("AI Compliance &amp; Policy Drift Monitor", st_map["title"]),
-        Paragraph(f"Official Statutory Compliance Audit Certificate &bull; Record #{record['id']}", st_map["meta"]),
-        HRFlowable(width="100%", thickness=1, color=colors.HexColor("#E5E7EB"), spaceBefore=0, spaceAfter=8),
-    ]
-
     status = record.get("status", "INSUFFICIENT_EVIDENCE")
     if status == "COMPLIANT":
+        doc_subtitle = f"Official Statutory Compliance Certificate &bull; Record #{record['id']}"
         banner_bg = colors.HexColor("#10B981")
         status_text = "VERDICT: COMPLIANT (PASS)"
-    elif status == "NON_COMPLIANT":
+    else:
+        doc_subtitle = f"Statutory Non-Compliance Discrepancy Report &bull; Record #{record['id']}"
         banner_bg = colors.HexColor("#EF4444")
         status_text = "VERDICT: NON-COMPLIANT (DISCREPANCY DETECTED)"
-    else:
-        banner_bg = colors.HexColor("#F59E0B")
-        status_text = "VERDICT: INSUFFICIENT EVIDENCE (INCONCLUSIVE)"
+
+    story = [
+        Paragraph("AI Compliance &amp; Policy Drift Monitor", st_map["title"]),
+        Paragraph(doc_subtitle, st_map["meta"]),
+        HRFlowable(width="100%", thickness=1, color=colors.HexColor("#E5E7EB"), spaceBefore=0, spaceAfter=8),
+    ]
 
     banner_table = Table([[Paragraph(status_text, st_map["badge"])]], colWidths=[7.5 * inch])
     banner_table.setStyle(TableStyle([
@@ -534,7 +570,7 @@ def export_single_audit_pdf(audit_id: int, db_path: Optional[str] = None) -> byt
             Paragraph("<b>Model Used:</b> " + _escape_pdf(record.get("model_used")), st_map["body"]),
         ],
         [
-            Paragraph("<b>Policy Scope:</b> " + _escape_pdf(", ".join(record.get("policy_sources", [])) or "All Indexed Policies"), st_map["body"]),
+            Paragraph("<b>Policy Scope:</b> " + _escape_pdf(", ".join(record.get("policy_sources", [])) or "All Indexed Policies", max_len=140), st_map["body"]),
             Paragraph("<b>Latency / Chunks:</b> " + f"{record.get('execution_time_seconds', 0.0)}s / {record.get('chunks_retrieved', 0)} chunks", st_map["body"]),
         ],
     ]
@@ -548,12 +584,17 @@ def export_single_audit_pdf(audit_id: int, db_path: Optional[str] = None) -> byt
     story.extend([meta_table, Spacer(1, 8)])
 
     story.append(Paragraph("1. Evaluated Statutory Regulation", st_map["h2"]))
-    story.append(Paragraph(f"<b>Title:</b> {_escape_pdf(record.get('regulation_title'))}", st_map["body"]))
-    story.append(Paragraph(f"<b>Provision Text:</b><br/>{_escape_pdf(record.get('regulation_text'))}", st_map["quote"]))
+    story.append(Paragraph(f"<b>Title:</b> {_escape_pdf(record.get('regulation_title'), max_len=240)}", st_map["body"]))
+    reg_raw = str(record.get("regulation_text") or "").strip()
+    reg_capped = reg_raw[:4000] + ("\n[... regulation text truncated for certificate layout ...]" if len(reg_raw) > 4000 else "")
+    story.append(Paragraph("<b>Provision Text:</b>", st_map["body"]))
+    for seg in reg_capped.splitlines() or ["N/A"]:
+        if seg.strip():
+            story.append(Paragraph(_escape_pdf(seg, max_len=1200), st_map["quote"]))
     story.append(Spacer(1, 6))
 
     story.append(Paragraph("2. Executive Legal Summary", st_map["h2"]))
-    story.append(Paragraph(_escape_pdf(record.get("reason")), st_map["body"]))
+    story.append(Paragraph(_escape_pdf(record.get("reason"), max_len=1500), st_map["body"]))
     story.append(Spacer(1, 6))
 
     story.append(Paragraph("3. Evidence-Verified Discrepancies &amp; Citations", st_map["h2"]))
@@ -562,10 +603,10 @@ def export_single_audit_pdf(audit_id: int, db_path: Optional[str] = None) -> byt
         story.append(Paragraph("No individual discrepancy citations identified.", st_map["body"]))
     else:
         for idx, f in enumerate(findings):
-            prov = _escape_pdf(f.get("regulatory_provision", "Provision"))
-            doc_name = _escape_pdf(f.get("source_document", "Policy Context"))
-            quote = _escape_pdf(f.get("exact_quotation", "None"))
-            disc = _escape_pdf(f.get("discrepancy", "N/A"))
+            prov = _escape_pdf(f.get("regulatory_provision", "Provision"), max_len=200)
+            doc_name = _escape_pdf(f.get("source_document", "Policy Context"), max_len=120)
+            quote = _escape_pdf(f.get("exact_quotation", "None"), max_len=800)
+            disc = _escape_pdf(f.get("discrepancy", "N/A"), max_len=800)
             is_ver = f.get("is_verified", True)
             ver_badge = "<font color='#10B981'>[VERIFIED]</font>" if is_ver else "<font color='#EF4444'>[UNVERIFIED CITATION]</font>"
             story.append(Paragraph(f"<b>Finding #{idx+1}: {prov}</b> [Document: <i>{doc_name}</i>] {ver_badge}", st_map["body"]))
@@ -575,7 +616,7 @@ def export_single_audit_pdf(audit_id: int, db_path: Optional[str] = None) -> byt
             story.append(Spacer(1, 4))
 
     story.append(Paragraph("4. Recommended Remediation Prescription", st_map["h2"]))
-    story.append(Paragraph(_escape_pdf(record.get("recommended_action") or "No remediation required."), st_map["body"]))
+    story.append(Paragraph(_escape_pdf(record.get("recommended_action") or "No remediation required.", max_len=1200), st_map["body"]))
     story.append(Spacer(1, 10))
 
     story.append(HRFlowable(width="100%", thickness=0.5, color=colors.HexColor("#E5E7EB"), spaceBefore=4, spaceAfter=4))
@@ -665,14 +706,14 @@ def export_audits_pdf(
 
     for r in target_records:
         status_color = "#10B981" if r["status"] == "COMPLIANT" else ("#EF4444" if r["status"] == "NON_COMPLIANT" else "#F59E0B")
-        summary_text = f"<b>Reason:</b> {_escape_pdf(r.get('reason'))}"
+        summary_text = f"<b>Reason:</b> {_escape_pdf(r.get('reason'), max_len=360)}"
         if r.get("recommended_action"):
-            summary_text += f"<br/><b>Action:</b> {_escape_pdf(r.get('recommended_action'))}"
+            summary_text += f"<br/><b>Action:</b> {_escape_pdf(r.get('recommended_action'), max_len=240)}"
 
         log_data.append([
             Paragraph(str(r["id"]), st_map["cell"]),
             Paragraph(_escape_pdf(r["timestamp"]), st_map["cell"]),
-            Paragraph(_escape_pdf(r.get("regulation_title") or "Regulation"), st_map["cell"]),
+            Paragraph(_escape_pdf(r.get("regulation_title") or "Regulation", max_len=140), st_map["cell"]),
             Paragraph(f"<font color='{status_color}'><b>{r['status']}</b></font>", st_map["cell"]),
             Paragraph(summary_text, st_map["cell"]),
         ])

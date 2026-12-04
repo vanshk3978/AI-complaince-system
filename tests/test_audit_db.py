@@ -228,6 +228,48 @@ class TestAuditDB(unittest.TestCase):
         with self.assertRaises(ValueError):
             audit_db.generate_report("xml", scope="history", db_path=self.db_path)
 
+    def test_certificate_eligibility_and_adversarial_pdf_exports(self):
+        """Regression test: reject certificates for incomplete/failed audits & prevent ReportLab LayoutError."""
+        # 1. Incomplete / INSUFFICIENT_EVIDENCE audit must be rejected for certificate generation
+        id_insuff = audit_db.save_audit_record(
+            regulation_text="Maritime Shipping Act",
+            status="INSUFFICIENT_EVIDENCE",
+            reason="No policy context covers maritime vessels.",
+            regulation_title="Maritime Check",
+            db_path=self.db_path,
+        )
+        rec_insuff = audit_db.get_audit_by_id(id_insuff, db_path=self.db_path)
+        eligible, _ = audit_db.is_certificate_eligible(rec_insuff)
+        self.assertFalse(eligible)
+        with self.assertRaises(ValueError):
+            audit_db.export_single_audit_pdf(id_insuff, db_path=self.db_path)
+
+        # 2. Failed/parse error audit must also be rejected
+        id_failed = audit_db.save_audit_record(
+            regulation_text="Bad parse test",
+            status="COMPLIANT",
+            reason="Model output could not be parsed as valid JSON: Expecting value",
+            db_path=self.db_path,
+        )
+        eligible_fail, _ = audit_db.is_certificate_eligible(audit_db.get_audit_by_id(id_failed, db_path=self.db_path))
+        self.assertFalse(eligible_fail)
+
+        # 3. Huge unbroken text + XML + control chars must build cleanly without ReportLab LayoutError
+        huge_text = ("Section 1: <tag> & \"quotes\" \x00\x07\x0b\n" + ("VeryLongUnbrokenToken_" * 300) + "\n") * 15
+        id_adv = audit_db.save_audit_record(
+            regulation_text=huge_text,
+            status="COMPLIANT",
+            reason="Verified <compliance> & " + ("longreason " * 500),
+            findings=[{"source_document": "POL<1>&.txt", "exact_quotation": "Valid <quote> & text", "regulatory_provision": "Sec 1", "discrepancy": "None", "is_verified": True}],
+            recommended_action="Maintain <controls> & " + ("action " * 400),
+            regulation_title="Adversarial <XML> & Massive Layout Test",
+            db_path=self.db_path,
+        )
+        single_pdf = audit_db.generate_report("pdf", scope="single", audit_id=id_adv, db_path=self.db_path)
+        self.assertTrue(single_pdf.startswith(b"%PDF"))
+        hist_pdf = audit_db.generate_report("pdf", scope="history", db_path=self.db_path)
+        self.assertTrue(hist_pdf.startswith(b"%PDF"))
+
 
 if __name__ == "__main__":
     unittest.main()

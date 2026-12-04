@@ -585,58 +585,93 @@ def render_unified_export_bar(
     report_title: Optional[str] = None,
 ):
     """Render synchronized PDF, CSV, and JSON download buttons for single, batch, or historical views."""
-    ts = datetime.now().strftime("%Y%m%d_%H%M%S")
+    stable_tag = (
+        str(audit_id)
+        if audit_id is not None
+        else ("_".join(map(str, audit_ids[:3])) if audit_ids else datetime.now().strftime("%Y%m%d"))
+    )
     c_pdf, c_csv, c_json = st.columns(3)
 
     with c_pdf:
-        pdf_bytes = audit_db.generate_report(
-            export_format="pdf",
-            scope=scope,
-            audit_id=audit_id,
-            audit_ids=audit_ids,
-            records=records,
-            report_title=report_title,
-        )
-        st.download_button(
-            label="📥 Export PDF",
-            data=pdf_bytes,
-            file_name=f"compliance_{scope}_{ts}.pdf",
-            mime="application/pdf",
-            key=f"{key_prefix}_pdf",
-            use_container_width=True,
-        )
+        pdf_eligible = True
+        ineligible_msg = ""
+        pdf_label = "📥 Export PDF"
+        if scope == "single" and audit_id is not None:
+            rec = audit_db.get_audit_by_id(audit_id)
+            pdf_eligible, ineligible_msg = audit_db.is_certificate_eligible(rec)
+            if rec and rec.get("status") == "COMPLIANT":
+                pdf_label = "📄 Download Certificate (PDF)"
+            elif rec and rec.get("status") == "NON_COMPLIANT":
+                pdf_label = "📄 Download Discrepancy Report (PDF)"
+
+        if not pdf_eligible:
+            st.button(
+                "🚫 Certificate Disabled (Incomplete Audit)",
+                disabled=True,
+                key=f"{key_prefix}_pdf_disabled",
+                help=ineligible_msg,
+                use_container_width=True,
+            )
+        else:
+            try:
+                pdf_bytes = audit_db.generate_report(
+                    export_format="pdf",
+                    scope=scope,
+                    audit_id=audit_id,
+                    audit_ids=audit_ids,
+                    records=records,
+                    report_title=report_title,
+                )
+                st.download_button(
+                    label=pdf_label,
+                    data=pdf_bytes,
+                    file_name=f"compliance_{scope}_{stable_tag}.pdf",
+                    mime="application/pdf",
+                    key=f"{key_prefix}_pdf",
+                    use_container_width=True,
+                )
+            except Exception as err:
+                st.error(f"PDF generation error: {err}")
+
     with c_csv:
-        csv_text = audit_db.generate_report(
-            export_format="csv",
-            scope=scope,
-            audit_id=audit_id,
-            audit_ids=audit_ids,
-            records=records,
-        )
-        st.download_button(
-            label="📥 Export CSV",
-            data=csv_text,
-            file_name=f"compliance_{scope}_{ts}.csv",
-            mime="text/csv",
-            key=f"{key_prefix}_csv",
-            use_container_width=True,
-        )
+        try:
+            csv_text = audit_db.generate_report(
+                export_format="csv",
+                scope=scope,
+                audit_id=audit_id,
+                audit_ids=audit_ids,
+                records=records,
+            )
+            st.download_button(
+                label="📥 Export CSV",
+                data=csv_text,
+                file_name=f"compliance_{scope}_{stable_tag}.csv",
+                mime="text/csv",
+                key=f"{key_prefix}_csv",
+                use_container_width=True,
+            )
+        except Exception as err:
+            st.error(f"CSV generation error: {err}")
+
     with c_json:
-        json_text = audit_db.generate_report(
-            export_format="json",
-            scope=scope,
-            audit_id=audit_id,
-            audit_ids=audit_ids,
-            records=records,
-        )
-        st.download_button(
-            label="📥 Export JSON",
-            data=json_text,
-            file_name=f"compliance_{scope}_{ts}.json",
-            mime="application/json",
-            key=f"{key_prefix}_json",
-            use_container_width=True,
-        )
+        try:
+            json_text = audit_db.generate_report(
+                export_format="json",
+                scope=scope,
+                audit_id=audit_id,
+                audit_ids=audit_ids,
+                records=records,
+            )
+            st.download_button(
+                label="📥 Export JSON",
+                data=json_text,
+                file_name=f"compliance_{scope}_{stable_tag}.json",
+                mime="application/json",
+                key=f"{key_prefix}_json",
+                use_container_width=True,
+            )
+        except Exception as err:
+            st.error(f"JSON generation error: {err}")
 
 
 def render_compliance_report(
@@ -740,9 +775,10 @@ def render_retrieved_evidence_and_timings(
             )
             for i, node in enumerate(retrieved_nodes):
                 sem = getattr(node, "score", None)
-                hyb = getattr(node, "hybrid_score", None)
-                matched = getattr(node, "matched_terms", [])
-                doc_name = getattr(getattr(node, "node", node), "metadata", {}).get("file_name", f"Chunk {i + 1}")
+                meta = getattr(getattr(node, "node", node), "metadata", {}) or {}
+                hyb = meta.get("_hybrid_score", getattr(node, "hybrid_score", None))
+                matched = meta.get("_matched_terms", getattr(node, "matched_terms", []))
+                doc_name = meta.get("file_name", f"Chunk {i + 1}")
                 score_parts = []
                 if hyb is not None:
                     score_parts.append(f"Hybrid: {hyb:.4f}")
@@ -904,30 +940,14 @@ def render_unified_audit_tab(
                             active_embed_dim=active_embed_dim,
                             save_to_db=True,
                         )
+                    st.session_state["last_audit_view"] = {
+                        "mode": "single",
+                        "res": res,
+                        "selected_llm": selected_llm,
+                        "selected_embed": selected_embed,
+                        "active_embed_dim": active_embed_dim,
+                    }
                     st.toast(f"Audit recorded in history (#{res['audit_id']})", icon="💾")
-                    render_compliance_report(
-                        structured_res=res["structured_res"],
-                        verified_findings=res["verified_findings"],
-                        selected_llm=selected_llm,
-                        selected_embed=selected_embed,
-                        active_embed_dim=active_embed_dim,
-                        evidence_summary=res["evidence_summary"],
-                        audit_id=res["audit_id"],
-                    )
-                    render_retrieved_evidence_and_timings(
-                        retrieved_nodes=res["retrieved_nodes"],
-                        retrieval_stats=res["retrieval_stats"],
-                        timings=res["timings"],
-                        selected_llm=selected_llm,
-                        key_suffix="single",
-                    )
-                    if res.get("audit_id"):
-                        st.markdown("#### 📤 Export Audit Certificate")
-                        render_unified_export_bar(
-                            scope="single",
-                            audit_id=res["audit_id"],
-                            key_prefix=f"single_exp_{res['audit_id']}",
-                        )
                 else:
                     progress_bar = st.progress(0.0, text="Initializing unified batch audit...")
 
@@ -946,47 +966,85 @@ def render_unified_audit_tab(
                         save_to_db=True,
                     )
                     progress_bar.progress(1.0, text="✓ Unified batch audit completed!")
-
-                    score = batch_out["batch_score_pct"]
-                    score_color = "#10b981" if score >= 80 else ("#f59e0b" if score >= 50 else "#ef4444")
-                    with st.container(border=True):
-                        st.markdown(f"### 📋 Batch Compliance Summary &bull; `{html.escape(source_summary_label)}`")
-                        st.markdown(
-                            f"**Evaluated:** {batch_out['total_count']} &nbsp;|&nbsp; "
-                            f"✅ Compliant: **{batch_out['compliant_count']}** &nbsp;|&nbsp; "
-                            f"🚨 Violations: **{batch_out['non_compliant_count']}** &nbsp;|&nbsp; "
-                            f"🛡️ Citation Confidence: **{batch_out['evidence_summary']['evidence_confidence_pct']}%** &nbsp;|&nbsp; "
-                            f"⏱️ **{batch_out['total_latency_s']}s**"
-                        )
-                        st.markdown(f"<h2 style='color:{score_color}; margin: 6px 0;'>Batch Compliance Score: {score}%</h2>", unsafe_allow_html=True)
-
-                        st.markdown("**Export Exact Batch Report:**")
-                        render_unified_export_bar(
-                            scope="batch",
-                            audit_ids=batch_out["audit_ids"],
-                            report_title=f"Batch Compliance Report - {source_summary_label}",
-                            key_prefix="batch_exp",
-                        )
-
-                    st.markdown("#### Item-by-Item Verified Results")
-                    for item_res in batch_out["results"]:
-                        st_val = item_res["status"]
-                        badge_col = "#10b981" if st_val == "COMPLIANT" else ("#ef4444" if st_val == "NON_COMPLIANT" else "#f59e0b")
-                        lat = item_res["timings"]["total_s"]
-                        with st.expander(f"{item_res['regulation_title']} — {st_val} ({lat}s)", expanded=(st_val == "NON_COMPLIANT")):
-                            st.markdown(
-                                f"**Verdict:** <span style='color:{badge_col}; font-weight:700;'>{st_val}</span> (Audit #{item_res['audit_id']}) &nbsp;|&nbsp; "
-                                f"**Evidence Confidence:** {item_res['evidence_summary']['evidence_confidence_pct']}%",
-                                unsafe_allow_html=True,
-                            )
-                            st.write(item_res["structured_res"].get("reason", ""))
-                            if item_res["structured_res"].get("recommended_action"):
-                                st.markdown(f"**Remediation:** `{item_res['structured_res']['recommended_action']}`")
-                            for f in item_res["verified_findings"]:
-                                icon = "✓" if f.get("is_verified", True) else "⚠️"
-                                st.caption(f"{icon} [{f.get('source_document')}] {f.get('discrepancy')}")
+                    st.session_state["last_audit_view"] = {
+                        "mode": "batch",
+                        "batch_out": batch_out,
+                        "source_summary_label": source_summary_label,
+                    }
             except Exception as err:
                 st.error(f"Compliance engine error: {err}")
+
+        # Render persisted audit output across Streamlit download reruns
+        persisted = st.session_state.get("last_audit_view")
+        if persisted:
+            if persisted["mode"] == "single":
+                res = persisted["res"]
+                if "raw_output" in res["structured_res"]:
+                    st.warning("AI output required recovery parsing. Review raw summary carefully.")
+                render_compliance_report(
+                    structured_res=res["structured_res"],
+                    verified_findings=res["verified_findings"],
+                    selected_llm=persisted["selected_llm"],
+                    selected_embed=persisted["selected_embed"],
+                    active_embed_dim=persisted["active_embed_dim"],
+                    evidence_summary=res["evidence_summary"],
+                    audit_id=res["audit_id"],
+                )
+                render_retrieved_evidence_and_timings(
+                    retrieved_nodes=res["retrieved_nodes"],
+                    retrieval_stats=res["retrieval_stats"],
+                    timings=res["timings"],
+                    selected_llm=persisted["selected_llm"],
+                    key_suffix="single",
+                )
+                if res.get("audit_id"):
+                    st.markdown("#### 📤 Export Audit Certificate & Reports")
+                    render_unified_export_bar(
+                        scope="single",
+                        audit_id=res["audit_id"],
+                        key_prefix=f"single_exp_{res['audit_id']}",
+                    )
+            elif persisted["mode"] == "batch":
+                batch_out = persisted["batch_out"]
+                lbl = persisted["source_summary_label"]
+                score = batch_out["batch_score_pct"]
+                score_color = "#10b981" if score >= 80 else ("#f59e0b" if score >= 50 else "#ef4444")
+                with st.container(border=True):
+                    st.markdown(f"### 📋 Batch Compliance Summary &bull; `{html.escape(lbl)}`")
+                    st.markdown(
+                        f"**Evaluated:** {batch_out['total_count']} &nbsp;|&nbsp; "
+                        f"✅ Compliant: **{batch_out['compliant_count']}** &nbsp;|&nbsp; "
+                        f"🚨 Violations: **{batch_out['non_compliant_count']}** &nbsp;|&nbsp; "
+                        f"🛡️ Citation Confidence: **{batch_out['evidence_summary']['evidence_confidence_pct']}%** &nbsp;|&nbsp; "
+                        f"⏱️ **{batch_out['total_latency_s']}s**"
+                    )
+                    st.markdown(f"<h2 style='color:{score_color}; margin: 6px 0;'>Batch Compliance Score: {score}%</h2>", unsafe_allow_html=True)
+
+                    st.markdown("**Export Exact Batch Report:**")
+                    render_unified_export_bar(
+                        scope="batch",
+                        audit_ids=batch_out["audit_ids"],
+                        report_title=f"Batch Compliance Report - {lbl}",
+                        key_prefix=f"batch_exp_{'_'.join(map(str, batch_out['audit_ids']))}",
+                    )
+
+                st.markdown("#### Item-by-Item Verified Results")
+                for item_res in batch_out["results"]:
+                    st_val = item_res["status"]
+                    badge_col = "#10b981" if st_val == "COMPLIANT" else ("#ef4444" if st_val == "NON_COMPLIANT" else "#f59e0b")
+                    lat = item_res["timings"]["total_s"]
+                    with st.expander(f"{item_res['regulation_title']} — {st_val} ({lat}s)", expanded=(st_val == "NON_COMPLIANT")):
+                        st.markdown(
+                            f"**Verdict:** <span style='color:{badge_col}; font-weight:700;'>{st_val}</span> (Audit #{item_res['audit_id']}) &nbsp;|&nbsp; "
+                            f"**Evidence Confidence:** {item_res['evidence_summary']['evidence_confidence_pct']}%",
+                            unsafe_allow_html=True,
+                        )
+                        st.write(item_res["structured_res"].get("reason", ""))
+                        if item_res["structured_res"].get("recommended_action"):
+                            st.markdown(f"**Remediation:** `{item_res['structured_res']['recommended_action']}`")
+                        for f in item_res["verified_findings"]:
+                            icon = "✓" if f.get("is_verified", True) else "⚠️"
+                            st.caption(f"{icon} [{f.get('source_document')}] {f.get('discrepancy')}")
 
 
 def render_intelligence_dashboard_tab():
@@ -1137,18 +1195,29 @@ def render_intelligence_dashboard_tab():
 
             c_pdf, c_del = st.columns([2.5, 1])
             with c_pdf:
-                try:
-                    single_pdf = audit_db.generate_report(export_format="pdf", scope="single", audit_id=rec["id"])
-                    st.download_button(
-                        label="📄 Download PDF Certificate",
-                        data=single_pdf,
-                        file_name=f"compliance_certificate_audit_{rec['id']}.pdf",
-                        mime="application/pdf",
-                        key=f"dl_pdf_single_{rec['id']}",
+                eligible, inelig_msg = audit_db.is_certificate_eligible(rec)
+                if not eligible:
+                    st.button(
+                        "🚫 Certificate Unavailable (Incomplete / Failed Audit)",
+                        disabled=True,
+                        key=f"dl_pdf_disabled_{rec['id']}",
+                        help=inelig_msg,
                         use_container_width=True,
                     )
-                except Exception:
-                    pass
+                else:
+                    btn_lbl = "📄 Download PDF Certificate" if status == "COMPLIANT" else "📄 Download Discrepancy Report (PDF)"
+                    try:
+                        single_pdf = audit_db.generate_report(export_format="pdf", scope="single", audit_id=rec["id"])
+                        st.download_button(
+                            label=btn_lbl,
+                            data=single_pdf,
+                            file_name=f"compliance_certificate_audit_{rec['id']}.pdf",
+                            mime="application/pdf",
+                            key=f"dl_pdf_single_{rec['id']}",
+                            use_container_width=True,
+                        )
+                    except Exception as err:
+                        st.error(f"PDF generation failed for Audit #{rec['id']}: {err}")
             with c_del:
                 if st.button("🗑️ Delete", key=f"del_rec_{rec['id']}", use_container_width=True):
                     audit_db.delete_audit_record(rec["id"])
@@ -1214,32 +1283,41 @@ def render_drift_monitor_tab(
                     save_to_db=True,
                 )
                 progress.progress(1.0, text="✓ Full drift sweep complete!")
-
-                drifts = sweep_res["non_compliant_count"]
-                if drifts > 0:
-                    st.error(f"🚨 **CRITICAL POLICY DRIFT**: {drifts} of {sweep_res['total_count']} benchmarks conflict with internal policies.")
-                else:
-                    st.success("🟢 **ZERO POLICY DRIFT ACROSS ALL BENCHMARKS**: Internal policies conform to all screened mandates.")
-
-                render_unified_export_bar(
-                    scope="batch",
-                    audit_ids=sweep_res["audit_ids"],
-                    report_title="Regulatory Change & Policy Drift Sweep Report",
-                    key_prefix="drift_sweep_exp",
-                )
-                for r in sweep_res["results"]:
-                    with st.expander(f"{r['regulation_title']} — {r['status']}", expanded=(r["status"] == "NON_COMPLIANT")):
-                        render_compliance_report(
-                            structured_res=r["structured_res"],
-                            verified_findings=r["verified_findings"],
-                            selected_llm=selected_llm,
-                            selected_embed=selected_embed,
-                            active_embed_dim=active_embed_dim,
-                            evidence_summary=r["evidence_summary"],
-                            audit_id=r["audit_id"],
-                        )
+                st.session_state["last_drift_sweep_view"] = {
+                    "sweep_res": sweep_res,
+                    "selected_llm": selected_llm,
+                    "selected_embed": selected_embed,
+                    "active_embed_dim": active_embed_dim,
+                }
             except Exception as err:
                 st.error(f"Drift sweep failed: {err}")
+
+        persisted_sweep = st.session_state.get("last_drift_sweep_view")
+        if persisted_sweep:
+            sweep_res = persisted_sweep["sweep_res"]
+            drifts = sweep_res["non_compliant_count"]
+            if drifts > 0:
+                st.error(f"🚨 **CRITICAL POLICY DRIFT**: {drifts} of {sweep_res['total_count']} benchmarks conflict with internal policies.")
+            else:
+                st.success("🟢 **ZERO POLICY DRIFT ACROSS ALL BENCHMARKS**: Internal policies conform to all screened mandates.")
+
+            render_unified_export_bar(
+                scope="batch",
+                audit_ids=sweep_res["audit_ids"],
+                report_title="Regulatory Change & Policy Drift Sweep Report",
+                key_prefix=f"drift_sweep_exp_{'_'.join(map(str, sweep_res['audit_ids']))}",
+            )
+            for r in sweep_res["results"]:
+                with st.expander(f"{r['regulation_title']} — {r['status']}", expanded=(r["status"] == "NON_COMPLIANT")):
+                    render_compliance_report(
+                        structured_res=r["structured_res"],
+                        verified_findings=r["verified_findings"],
+                        selected_llm=persisted_sweep["selected_llm"],
+                        selected_embed=persisted_sweep["selected_embed"],
+                        active_embed_dim=persisted_sweep["active_embed_dim"],
+                        evidence_summary=r["evidence_summary"],
+                        audit_id=r["audit_id"],
+                    )
         return
 
     if preset_choice in DRIFT_PRESETS:
@@ -1288,36 +1366,50 @@ def render_drift_monitor_tab(
                     active_embed_dim=active_embed_dim,
                     save_to_db=True,
                 )
-
-            status = res["status"]
-            if status == "NON_COMPLIANT":
-                st.error("🚨 **POLICY DRIFT DETECTED**: Active conflicts identified between internal policies and this regulation.")
-            elif status == "COMPLIANT":
-                st.success("🟢 **ZERO POLICY DRIFT**: Internal policies already conform to this regulatory mandate.")
-            else:
-                st.warning("⚠️ **INSUFFICIENT POLICY EVIDENCE**: Internal policies do not sufficiently cover this mandate.")
-
-            render_compliance_report(
-                structured_res=res["structured_res"],
-                verified_findings=res["verified_findings"],
-                selected_llm=selected_llm,
-                selected_embed=selected_embed,
-                active_embed_dim=active_embed_dim,
-                evidence_summary=res["evidence_summary"],
-                audit_id=res["audit_id"],
-            )
-            render_retrieved_evidence_and_timings(
-                retrieved_nodes=res["retrieved_nodes"],
-                retrieval_stats=res["retrieval_stats"],
-                timings=res["timings"],
-                selected_llm=selected_llm,
-                key_suffix="drift",
-            )
+            st.session_state["last_drift_single_view"] = {
+                "res": res,
+                "selected_llm": selected_llm,
+                "selected_embed": selected_embed,
+                "active_embed_dim": active_embed_dim,
+            }
             if res.get("audit_id"):
                 st.toast(f"Drift evaluation logged (#{res['audit_id']})", icon="💾")
-                render_unified_export_bar(scope="single", audit_id=res["audit_id"], key_prefix=f"drift_exp_{res['audit_id']}")
         except Exception as err:
             st.error(f"Drift analysis failed: {err}")
+
+    persisted_drift = st.session_state.get("last_drift_single_view")
+    if persisted_drift:
+        res = persisted_drift["res"]
+        status = res["status"]
+        if status == "NON_COMPLIANT":
+            st.error("🚨 **POLICY DRIFT DETECTED**: Active conflicts identified between internal policies and this regulation.")
+        elif status == "COMPLIANT":
+            st.success("🟢 **ZERO POLICY DRIFT**: Internal policies already conform to this regulatory mandate.")
+        else:
+            st.warning("⚠️ **INSUFFICIENT POLICY EVIDENCE**: Internal policies do not sufficiently cover this mandate.")
+
+        render_compliance_report(
+            structured_res=res["structured_res"],
+            verified_findings=res["verified_findings"],
+            selected_llm=persisted_drift["selected_llm"],
+            selected_embed=persisted_drift["selected_embed"],
+            active_embed_dim=persisted_drift["active_embed_dim"],
+            evidence_summary=res["evidence_summary"],
+            audit_id=res["audit_id"],
+        )
+        render_retrieved_evidence_and_timings(
+            retrieved_nodes=res["retrieved_nodes"],
+            retrieval_stats=res["retrieval_stats"],
+            timings=res["timings"],
+            selected_llm=persisted_drift["selected_llm"],
+            key_suffix="drift",
+        )
+        if res.get("audit_id"):
+            render_unified_export_bar(
+                scope="single",
+                audit_id=res["audit_id"],
+                key_prefix=f"drift_exp_{res['audit_id']}",
+            )
 
 
 # --- Main Entrypoint ---
@@ -1416,23 +1508,33 @@ def main():
             accept_multiple_files=True,
             label_visibility="collapsed",
         )
+        processed_uploads = st.session_state.setdefault("processed_policy_uploads", set())
         if uploaded_files:
             saved_count = 0
             policies_abs = os.path.abspath(POLICIES_DIR)
             for uploaded_file in uploaded_files:
                 clean_name = sanitize_filename(uploaded_file.name)
-                if getattr(uploaded_file, "size", 0) == 0:
+                f_size = getattr(uploaded_file, "size", 0)
+                upload_sig = f"{getattr(uploaded_file, 'file_id', clean_name)}:{f_size}"
+                if upload_sig in processed_uploads:
+                    continue
+                if f_size == 0:
                     st.warning(f"Skipped empty file: {clean_name}")
+                    processed_uploads.add(upload_sig)
                     continue
                 target_path = os.path.abspath(os.path.join(POLICIES_DIR, clean_name))
                 if not target_path.startswith(policies_abs):
                     st.error(f"Invalid path traversal attempt: {clean_name}")
                     continue
+                overwriting = os.path.exists(target_path)
                 uploaded_file.seek(0)
                 with open(target_path, "wb") as f:
                     while chunk := uploaded_file.read(8 * 1024 * 1024):
                         f.write(chunk)
+                processed_uploads.add(upload_sig)
                 saved_count += 1
+                if overwriting:
+                    st.info(f"Updated existing policy: `{clean_name}`")
             if saved_count > 0:
                 st.toast(f"Staged {saved_count} file(s). Click Rebuild Vector Index to index.", icon="📥")
 

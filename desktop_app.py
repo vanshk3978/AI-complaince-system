@@ -81,6 +81,8 @@ def launch_native_window(url: str):
     """Open the application inside a native desktop window (no browser tabs/bars)."""
     try:
         import webview
+        # Enable browser file downloads (PDF, CSV, JSON, certificates) inside pywebview Edge WebView2
+        webview.settings["ALLOW_DOWNLOADS"] = True
         print("[OK] Launching native application window...")
         window = webview.create_window(
             title="AI Compliance & Policy Drift Monitor",
@@ -153,8 +155,8 @@ def main():
     )
 
     try:
-        # 4. Wait for server readiness
-        ready = wait_for_streamlit(app_url, timeout=15.0)
+        # 4. Wait for server readiness (allow ample time for cold BGE embedding import)
+        ready = wait_for_streamlit(app_url, timeout=30.0)
         if not ready:
             print("[WARN] Server readiness probe timed out; launching window anyway...")
 

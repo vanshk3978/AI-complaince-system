@@ -22,9 +22,9 @@ from typing import Any, Callable, Dict, List, Optional, Tuple
 import pypdf
 import qdrant_client
 from llama_index.core import (
+    Document,
     PromptTemplate,
     Settings,
-    SimpleDirectoryReader,
     StorageContext,
     VectorStoreIndex,
 )
@@ -579,12 +579,27 @@ class PolicyRetrievalEngine:
         if llm_model_inst is not None:
             Settings.llm = llm_model_inst
 
-        reader = SimpleDirectoryReader(policies_dir, required_exts=[".txt", ".md", ".pdf"])
-        documents = reader.load_data()
+        documents: List[Document] = []
+        skipped_errors: List[str] = []
+        for fname in valid_files:
+            fp = os.path.join(policies_dir, fname)
+            extracted = extract_text_from_file(fp).strip()
+            if (
+                not extracted
+                or extracted.startswith("[No readable text found")
+                or extracted.startswith("[Error reading")
+                or extracted.startswith("[Error extracting")
+            ):
+                skipped_errors.append(f"{fname}: {extracted or 'Empty text'}")
+                continue
+            documents.append(Document(text=extracted, metadata={"file_name": fname, "file_path": os.path.abspath(fp)}))
+
         if not documents:
-            raise ValueError("No extractable text found in policy documents.")
+            detail = "; ".join(skipped_errors) if skipped_errors else "No extractable text found in policy documents."
+            raise ValueError(f"Ingestion failed — {detail}")
 
         nodes = splitter.get_nodes_from_documents(documents)
+        ingested_files = [doc.metadata["file_name"] for doc in documents]
 
         safe_reset_collection(qdrant_client_inst, collection_name, qdrant_db_path=qdrant_db_path)
         vector_store = QdrantVectorStore(client=qdrant_client_inst, collection_name=collection_name)
@@ -599,13 +614,13 @@ class PolicyRetrievalEngine:
         save_index_metadata(
             model_name=embed_model_name,
             vector_dim=vec_dim or 384,
-            doc_count=len(valid_files),
-            documents=valid_files,
+            doc_count=len(ingested_files),
+            documents=ingested_files,
             qdrant_db_path=qdrant_db_path,
             metadata_file=metadata_file,
             collection_name=collection_name,
         )
-        return len(nodes), valid_files
+        return len(nodes), ingested_files
 
     @staticmethod
     def retrieve_and_rank(
@@ -631,14 +646,21 @@ class PolicyRetrievalEngine:
             lex_score = (len(matched) / max(len(query_terms), 1)) if query_terms else 0.0
             hybrid_score = (0.75 * sem_score) + (0.25 * min(lex_score * 2.0, 1.0))
 
-            meta = getattr(getattr(node_with_score, "node", node_with_score), "metadata", {}) or {}
+            inner = getattr(node_with_score, "node", node_with_score)
+            meta = getattr(inner, "metadata", None)
+            if not isinstance(meta, dict):
+                meta = {}
             doc_name = meta.get("file_name", "Unknown Policy")
             unique_docs.add(doc_name)
 
-            # Attach hybrid telemetry non-destructively for UI/audit transparency
+            # Store hybrid telemetry inside node metadata (works reliably on Pydantic NodeWithScore)
+            hyb_val = round(hybrid_score, 4)
+            matched_val = matched[:8]
+            meta["_hybrid_score"] = hyb_val
+            meta["_matched_terms"] = matched_val
             try:
-                setattr(node_with_score, "hybrid_score", round(hybrid_score, 4))
-                setattr(node_with_score, "matched_terms", matched[:8])
+                setattr(node_with_score, "hybrid_score", hyb_val)
+                setattr(node_with_score, "matched_terms", matched_val)
             except Exception:
                 pass
 
@@ -656,7 +678,7 @@ class PolicyRetrievalEngine:
         return sorted_nodes, retrieval_stats
 
     @staticmethod
-    def format_attributed_context(nodes: List[Any], max_chars: int = 5800) -> str:
+    def format_attributed_context(nodes: List[Any], max_chars: int = 9000) -> str:
         """Assemble retrieved chunks with explicit [Source: filename] attributions while respecting context budget."""
         sections: List[str] = []
         used_chars = 0
@@ -760,25 +782,61 @@ def _strip_punctuation(text: str) -> str:
     return re.sub(r"[^a-z0-9\s]", " ", str(text).lower()).strip()
 
 
+NEGATION_TOKENS = frozenset({
+    "not", "no", "never", "neither", "nor", "without", "unless",
+    "except", "prohibit", "prohibited", "prohibits", "forbidden",
+    "forbids", "cannot", "cant", "dont", "wont", "doesnt", "isnt",
+})
+
+
+def _extract_numbers(text: str) -> set[str]:
+    """Extract numeric and date-like quantities (e.g. '30', '12', '256', '2026')."""
+    return set(re.findall(r"\b\d+(?:[./:-]\d+)*\b", str(text)))
+
+
+def _extract_polarity_tokens(text: str) -> set[str]:
+    """Extract negation / prohibition markers that invert legal meaning."""
+    words = re.findall(r"[a-z]+", str(text).lower())
+    return {w for w in words if w in NEGATION_TOKENS}
+
+
+def _find_best_matching_sentence(raw_text: str, quote_tokens: set[str]) -> str:
+    """Return the sentence inside a policy chunk sharing the most tokens with the cited quotation."""
+    sentences = [s.strip() for s in re.split(r"(?<=[.!?\n])\s+", raw_text) if s.strip()]
+    if not sentences or not quote_tokens:
+        return raw_text
+    best_sent = sentences[0]
+    best_hits = -1
+    for sent in sentences:
+        hits = len(quote_tokens.intersection(_extract_keywords(sent)))
+        if hits > best_hits:
+            best_hits = hits
+            best_sent = sent
+    return best_sent
+
+
 def verify_finding_evidence(findings: List[dict], retrieved_nodes: List[Any]) -> List[dict]:
     """Verify every cited finding against retrieved evidence chunks and resolve true source document.
 
     Verification tiers:
     - VERIFIED: Verbatim or punctuation-normalized substring present in retrieved evidence.
-    - PARTIAL: Opening 35-char anchor or >=72% meaningful token overlap with a retrieved chunk.
-    - UNVERIFIED: Quotation absent from retrieved chunks (possible LLM hallucination).
+    - PARTIAL: Opening 35-char anchor or >=72% meaningful token overlap WITH numeric/date parity
+      AND negation/polarity parity against the closest matching policy sentence.
+    - UNVERIFIED: Quotation absent from chunks, or contains altered numbers/dates or flipped negations.
     """
     node_records = []
-    for idx, node in enumerate(retrieved_nodes):
+    for node in retrieved_nodes:
         raw_text = node.get_content() if hasattr(node, "get_content") else str(node)
         inner = getattr(node, "node", node)
         meta = getattr(inner, "metadata", {}) or {}
         doc_name = meta.get("file_name")
         node_records.append({
+            "raw": raw_text,
             "doc_name": doc_name,
             "norm": _normalize_for_match(raw_text),
             "stripped": _strip_punctuation(raw_text),
             "tokens": _extract_keywords(raw_text),
+            "numbers": _extract_numbers(raw_text),
         })
 
     verified_findings: List[dict] = []
@@ -798,31 +856,51 @@ def verify_finding_evidence(findings: List[dict], retrieved_nodes: List[Any]) ->
         norm_quote = _normalize_for_match(quote)
         stripped_quote = _strip_punctuation(quote)
         quote_tokens = _extract_keywords(str(quote))
+        quote_nums = _extract_numbers(str(quote))
+        quote_neg = _extract_polarity_tokens(str(quote))
         sub_probe = norm_quote[:35] if len(norm_quote) >= 35 else norm_quote
 
         matched_doc: Optional[str] = None
         match_tier = "UNVERIFIED"
+        conflict_reason: Optional[str] = None
         best_overlap = 0.0
-        best_overlap_doc: Optional[str] = None
+        best_overlap_record: Optional[dict] = None
+        anchor_record: Optional[dict] = None
 
         for nr in node_records:
-            if norm_quote in nr["norm"] or (stripped_quote and len(stripped_quote) >= 15 and stripped_quote in nr["stripped"]):
+            if norm_quote in nr["norm"] or (
+                stripped_quote and len(stripped_quote) >= 15 and stripped_quote in nr["stripped"] and quote_nums.issubset(nr["numbers"])
+            ):
                 match_tier = "VERIFIED"
                 matched_doc = nr["doc_name"]
                 break
             if sub_probe and len(sub_probe) >= 15 and sub_probe in nr["norm"]:
-                match_tier = "PARTIAL"
-                matched_doc = nr["doc_name"]
+                anchor_record = nr
 
             if quote_tokens and nr["tokens"]:
                 overlap = len(quote_tokens.intersection(nr["tokens"])) / len(quote_tokens)
                 if overlap > best_overlap:
                     best_overlap = overlap
-                    best_overlap_doc = nr["doc_name"]
+                    best_overlap_record = nr
 
-        if match_tier == "UNVERIFIED" and best_overlap >= 0.72 and len(quote_tokens) >= 4:
-            match_tier = "PARTIAL"
-            matched_doc = best_overlap_doc
+        # Validate PARTIAL candidates strictly against numeric/date parity & negation parity
+        candidate_nr = None
+        if match_tier == "UNVERIFIED":
+            if anchor_record is not None:
+                candidate_nr = anchor_record
+            elif best_overlap >= 0.72 and len(quote_tokens) >= 4 and best_overlap_record is not None:
+                candidate_nr = best_overlap_record
+
+            if candidate_nr is not None:
+                best_sent = _find_best_matching_sentence(candidate_nr["raw"], quote_tokens)
+                sent_neg = _extract_polarity_tokens(best_sent)
+                if quote_nums and not quote_nums.issubset(candidate_nr["numbers"]):
+                    conflict_reason = "Numeric/date values in quotation do not match retrieved policy evidence."
+                elif quote_neg != sent_neg:
+                    conflict_reason = "Negation or obligation polarity in quotation conflicts with policy text."
+                else:
+                    match_tier = "PARTIAL"
+                    matched_doc = candidate_nr["doc_name"]
 
         # Resolve / validate source_document attribution when matched to a specific file
         attribution_status = "unverified"
@@ -835,25 +913,20 @@ def verify_finding_evidence(findings: List[dict], retrieved_nodes: List[Any]) ->
                 elif matched_doc.lower() == str(claimed_doc).lower():
                     attribution_status = "confirmed"
                 else:
-                    # Trust physical chunk origin over LLM filename guess
                     f_copy["claimed_source_document"] = claimed_doc
                     f_copy["source_document"] = matched_doc
                     attribution_status = "corrected"
             else:
                 attribution_status = "confirmed"
 
-            if match_tier == "VERIFIED":
-                note = "Verified verbatim in retrieved policy context"
-            else:
-                note = "Partially verified in retrieved policy context"
-            if matched_doc:
-                note += f" ({matched_doc})."
-            else:
-                note += "."
-            f_copy["verification_note"] = note
+            note = "Verified verbatim in retrieved policy context" if match_tier == "VERIFIED" else "Partially verified in retrieved policy context"
+            f_copy["verification_note"] = f"{note} ({matched_doc})." if matched_doc else f"{note}."
         else:
             f_copy["is_verified"] = False
-            f_copy["verification_note"] = "⚠️ UNVERIFIED: Cited phrasing was not found in retrieved policy evidence chunks."
+            if conflict_reason:
+                f_copy["verification_note"] = f"⚠️ UNVERIFIED: {conflict_reason}"
+            else:
+                f_copy["verification_note"] = "⚠️ UNVERIFIED: Cited phrasing was not found in retrieved policy evidence chunks."
 
         f_copy["verification_level"] = match_tier
         f_copy["attribution_status"] = attribution_status
@@ -897,12 +970,12 @@ def build_ollama_llm(model_name: str, base_url: str) -> Ollama:
         model=model_name,
         base_url=base_url,
         request_timeout=120.0,
-        context_window=2048,
+        context_window=4096,
         keep_alive=OLLAMA_KEEP_ALIVE,
         json_mode=True,
         thinking=False,
         additional_kwargs={
-            "num_ctx": 2048,
+            "num_ctx": 4096,
             "temperature": 0.0,
             "num_predict": OLLAMA_MAX_TOKENS,
             "top_k": 20,

@@ -425,6 +425,88 @@ class TestComplianceEngine(unittest.TestCase):
         finally:
             shutil.rmtree(temp_dir, ignore_errors=True)
 
+    def test_evidence_verification_numeric_and_negation_guards(self):
+        """Regression test: altered numbers/dates and flipped negations must NOT mark citations as verified."""
+        from types import SimpleNamespace
+        import compliance_core
+
+        nodes = [
+            SimpleNamespace(
+                get_content=lambda: (
+                    "Customer personal data will be soft-deleted and archived for 12 months before purging. "
+                    "Vendors must not access production databases without MFA."
+                ),
+                node=SimpleNamespace(metadata={"file_name": "POL-001.txt"}),
+            )
+        ]
+
+        findings = [
+            # Altered number: 12 months -> 24 months
+            {"source_document": "POL-001.txt", "exact_quotation": "soft-deleted and archived for 24 months before purging"},
+            # Flipped negation: 'must not ... without' -> 'must ... with'
+            {"source_document": "POL-001.txt", "exact_quotation": "Vendors must access production databases with MFA"},
+            # Incorrect source filename with valid verbatim quote -> auto-corrected & verified
+            {"source_document": "WRONG-POLICY.txt", "exact_quotation": "Vendors must not access production databases without MFA"},
+        ]
+
+        res = compliance_core.verify_finding_evidence(findings, nodes)
+        self.assertFalse(res[0]["is_verified"])
+        self.assertEqual(res[0]["verification_level"], "UNVERIFIED")
+        self.assertFalse(res[1]["is_verified"])
+        self.assertEqual(res[1]["verification_level"], "UNVERIFIED")
+        self.assertTrue(res[2]["is_verified"])
+        self.assertEqual(res[2]["source_document"], "POL-001.txt")
+        self.assertEqual(res[2]["attribution_status"], "corrected")
+
+    def test_pdf_policy_ingestion_extracts_clean_text(self):
+        """Regression test: ingesting a .pdf policy indexes extracted text, never raw '%PDF-' bytes."""
+        import qdrant_client
+        from reportlab.pdfgen import canvas
+        import compliance_core
+
+        temp_dir = tempfile.mkdtemp(prefix="test_pdf_ingest_")
+        try:
+            pol_dir = os.path.join(temp_dir, "policies")
+            qdr_dir = os.path.join(temp_dir, "qdrant")
+            os.makedirs(pol_dir)
+            os.makedirs(qdr_dir)
+
+            pdf_path = os.path.join(pol_dir, "POL-ENCRYPT.pdf")
+            c = canvas.Canvas(pdf_path)
+            c.drawString(72, 750, "Encryption Policy: All portable laptops must enforce AES-256 disk encryption.")
+            c.save()
+
+            embed_model, dim, err = compliance_core.load_embedding_model_uncached("BAAI/bge-small-en-v1.5")
+            self.assertIsNone(err)
+            client = qdrant_client.QdrantClient(path=qdr_dir)
+            try:
+                num_chunks, files = compliance_core.PolicyRetrievalEngine.ingest_policies(
+                    policies_dir=pol_dir,
+                    qdrant_client_inst=client,
+                    collection_name="test_pdf_pol",
+                    embed_model=embed_model,
+                    embed_model_name="BAAI/bge-small-en-v1.5",
+                    vec_dim=dim,
+                    qdrant_db_path=qdr_dir,
+                )
+                self.assertGreaterEqual(num_chunks, 1)
+                self.assertEqual(files, ["POL-ENCRYPT.pdf"])
+
+                from llama_index.core import Settings, VectorStoreIndex
+                from llama_index.vector_stores.qdrant import QdrantVectorStore
+                Settings.embed_model = embed_model
+                idx = VectorStoreIndex.from_vector_store(QdrantVectorStore(client=client, collection_name="test_pdf_pol"))
+                ranked, _ = compliance_core.PolicyRetrievalEngine.retrieve_and_rank(idx, "AES-256 disk encryption", num_chunks)
+                text_out = ranked[0].get_content()
+                self.assertIn("AES-256 disk encryption", text_out)
+                self.assertNotIn("%PDF-", text_out)
+                # Confirm metadata hybrid telemetry attached cleanly
+                self.assertIn("_hybrid_score", ranked[0].node.metadata)
+            finally:
+                client.close()
+        finally:
+            shutil.rmtree(temp_dir, ignore_errors=True)
+
 
 if __name__ == "__main__":
     unittest.main()

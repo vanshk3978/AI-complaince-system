@@ -2,8 +2,10 @@
   "collection_name": "policies",
   "embedding_model": "BAAI/bge-small-en-v1.5",
   "vector_dim": 384,
-  "index_version": "1.0",
-  "indexed_at": "2026-10-13T10:37:17.178442",
+  "chunk_size": 512,
+  "chunk_overlap": 64,
+  "index_version": "2.0",
+  "indexed_at": "2026-12-05T01:08:24.363395",
   "document_count": 3,
   "documents": [
     "POL-001-data-retention.txt",
