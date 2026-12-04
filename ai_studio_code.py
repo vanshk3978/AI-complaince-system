@@ -332,6 +332,7 @@ def render_unified_export_bar(
                     data=pdf_bytes,
                     file_name=f"compliance_{scope}_{stable_tag}.pdf",
                     mime="application/pdf",
+                    type="primary",
                     key=f"{key_prefix}_pdf",
                     use_container_width=True,
                 )
@@ -352,6 +353,7 @@ def render_unified_export_bar(
                 data=csv_text,
                 file_name=f"compliance_{scope}_{stable_tag}.csv",
                 mime="text/csv",
+                type="secondary",
                 key=f"{key_prefix}_csv",
                 use_container_width=True,
             )
@@ -372,11 +374,122 @@ def render_unified_export_bar(
                 data=json_text,
                 file_name=f"compliance_{scope}_{stable_tag}.json",
                 mime="application/json",
+                type="secondary",
                 key=f"{key_prefix}_json",
                 use_container_width=True,
             )
         except Exception as err:
             st.error(f"JSON generation error: {err}")
+
+
+def render_report_action_panel(
+    scope: str,
+    key_prefix: str,
+    panel_title: str,
+    panel_desc: str,
+    audit_id: Optional[int] = None,
+    audit_ids: Optional[List[int]] = None,
+    records: Optional[List[Dict[str, Any]]] = None,
+    report_title: Optional[str] = None,
+):
+    """Elevated right-hand export panel giving PDF/Certificate clear primary hierarchy over CSV/JSON."""
+    stable_tag = (
+        str(audit_id)
+        if audit_id is not None
+        else ("_".join(map(str, audit_ids[:3])) if audit_ids else datetime.now().strftime("%Y%m%d"))
+    )
+    with st.container(border=True):
+        st.markdown(
+            f"<div class='mi-section-title'>{ui_theme.lucide_svg('download', '#3B82F6', 16)} {html.escape(panel_title)}</div>",
+            unsafe_allow_html=True,
+        )
+        st.caption(panel_desc)
+
+        pdf_eligible = True
+        ineligible_msg = ""
+        pdf_label = "↗ Generate & Download PDF Report"
+        if scope == "single" and audit_id is not None:
+            rec = audit_db.get_audit_by_id(audit_id)
+            pdf_eligible, ineligible_msg = audit_db.is_certificate_eligible(rec)
+            if rec and rec.get("status") == "COMPLIANT":
+                pdf_label = "▣ Download Compliance Certificate (PDF)"
+            elif rec and rec.get("status") == "NON_COMPLIANT":
+                pdf_label = "▣ Download Discrepancy Report (PDF)"
+
+        if not pdf_eligible:
+            st.button(
+                "⚠ Certificate Disabled (Incomplete Audit)",
+                disabled=True,
+                key=f"{key_prefix}_panel_pdf_disabled",
+                help=ineligible_msg,
+                use_container_width=True,
+            )
+            st.caption(ineligible_msg)
+        else:
+            try:
+                pdf_bytes = audit_db.generate_report(
+                    export_format="pdf",
+                    scope=scope,
+                    audit_id=audit_id,
+                    audit_ids=audit_ids,
+                    records=records,
+                    report_title=report_title,
+                )
+                st.download_button(
+                    label=pdf_label,
+                    data=pdf_bytes,
+                    file_name=f"compliance_{scope}_{stable_tag}.pdf",
+                    mime="application/pdf",
+                    type="primary",
+                    key=f"{key_prefix}_panel_pdf",
+                    use_container_width=True,
+                )
+            except Exception as err:
+                st.error(f"PDF export error: {err}")
+
+        st.markdown("<hr class='mi-divider'>", unsafe_allow_html=True)
+        st.caption("Structured Data Formats")
+        d1, d2 = st.columns(2)
+        with d1:
+            try:
+                csv_text = audit_db.generate_report(
+                    export_format="csv",
+                    scope=scope,
+                    audit_id=audit_id,
+                    audit_ids=audit_ids,
+                    records=records,
+                )
+                st.download_button(
+                    label="↗ Export CSV",
+                    data=csv_text,
+                    file_name=f"compliance_{scope}_{stable_tag}.csv",
+                    mime="text/csv",
+                    type="secondary",
+                    key=f"{key_prefix}_panel_csv",
+                    use_container_width=True,
+                )
+            except Exception as err:
+                st.error(f"CSV error: {err}")
+        with d2:
+            try:
+                json_text = audit_db.generate_report(
+                    export_format="json",
+                    scope=scope,
+                    audit_id=audit_id,
+                    audit_ids=audit_ids,
+                    records=records,
+                )
+                st.download_button(
+                    label="↗ Export JSON",
+                    data=json_text,
+                    file_name=f"compliance_{scope}_{stable_tag}.json",
+                    mime="application/json",
+                    type="secondary",
+                    key=f"{key_prefix}_panel_json",
+                    use_container_width=True,
+                )
+            except Exception as err:
+                st.error(f"JSON error: {err}")
 
 
 def render_compliance_report(
@@ -508,6 +621,7 @@ def render_overview_view():
         kicker="AI COMPLIANCE INTELLIGENCE",
         title="Governance & Policy Monitoring Platform",
         subtitle="Monitor compliance. Detect risks. Verify evidence.",
+        icon_name="grid",
     )
 
     # Quick Action Strip
@@ -648,6 +762,7 @@ def render_compliance_audit_view(
         kicker="◎ COMPLIANCE AUDIT ENGINE",
         title="Three-Stage Regulatory Compliance Evaluation",
         subtitle="Full-corpus hybrid retrieval, deterministic local reasoning, and algorithmic citation verification.",
+        icon_name="shield",
     )
 
     prepared_items: List[Dict[str, str]] = []
@@ -890,6 +1005,7 @@ def render_policy_library_view(
         kicker="▤ POLICY LIBRARY",
         title="Internal Policy Corpus & Vector Indexing",
         subtitle="Stage PDF, TXT, and Markdown policies (up to 2 GB), inspect text extractions, and manage Qdrant vectors.",
+        icon_name="docs",
     )
 
     policy_files = [f for f in sorted(os.listdir(POLICIES_DIR)) if os.path.isfile(os.path.join(POLICIES_DIR, f))]
@@ -1001,6 +1117,7 @@ def render_analytics_view():
         kicker="⌘ INTELLIGENCE & ANALYTICS",
         title="Audit History, Risk Matrix & Evidence Analytics",
         subtitle="Inspect longitudinal compliance trends, high-conflict policy sources, evidence quality, and filterable audit logs.",
+        icon_name="analytics",
     )
 
     all_records = audit_db.get_audit_records(limit=1000)
@@ -1153,6 +1270,7 @@ def render_drift_view(
         kicker="⇄ REGULATORY DRIFT MONITOR",
         title="Regulatory Change & Policy Drift Console",
         subtitle="Track emerging regulatory benchmarks, execute full drift sweeps, and inspect historical drift impacts.",
+        icon_name="drift",
     )
 
     all_records = audit_db.get_audit_records(limit=500)
@@ -1318,12 +1436,13 @@ def render_reports_view():
     ui_theme.render_page_header(
         kicker="▣ REPORTS & CERTIFICATES",
         title="Compliance Certificates & Governance Exports",
-        subtitle="Generate official PDF compliance certificates, discrepancy notices, batch summaries, and CSV/JSON datasets.",
+        subtitle="Generate verified PDF compliance certificates, discrepancy reports, batch summaries, and structured datasets.",
+        icon_name="report",
     )
 
     all_records = audit_db.get_audit_records(limit=500)
     if not all_records:
-        st.info("No audit records exist yet. Run an audit in **◎ Compliance Audit** first.")
+        st.info("No audit records exist yet. Run an evaluation in **◎ Compliance Audit** first.")
         return
 
     tab_ind, tab_batch, tab_hist = st.tabs([
@@ -1333,56 +1452,160 @@ def render_reports_view():
     ])
 
     with tab_ind:
-        st.caption("Certificates are issued strictly for `COMPLIANT` audits; `NON_COMPLIANT` audits generate Discrepancy Reports; incomplete/failed audits cannot receive compliance certificates.")
-        sel_id = st.selectbox(
-            "Select Audit Record",
-            options=[r["id"] for r in all_records],
-            format_func=lambda aid: next(
-                (f"Audit #{x['id']} • {x.get('regulation_title', 'Audit')[:60]} • {x['status']}" for x in all_records if x["id"] == aid),
-                str(aid),
-            ),
-            key="rep_single_select",
+        ui_theme.render_callout_notice(
+            "Official Compliance Certificates are issued strictly for COMPLIANT audits. NON_COMPLIANT records produce Discrepancy Reports; incomplete or failed audits cannot receive certificates.",
+            accent="#3B82F6",
+            icon_name="info",
         )
-        rec = audit_db.get_audit_by_id(sel_id)
-        if rec:
-            eligible, msg = audit_db.is_certificate_eligible(rec)
-            with st.container(border=True):
-                st.markdown(
-                    f"**Audit #{rec['id']}** &nbsp;|&nbsp; {_status_pill_html(rec['status'])} &nbsp;|&nbsp; `{rec['timestamp']}`",
-                    unsafe_allow_html=True,
+
+        col_preview, col_actions = st.columns([1.65, 1.0], gap="large")
+        with col_preview:
+            sel_id = st.selectbox(
+                "Select Audit Record",
+                options=[r["id"] for r in all_records],
+                format_func=lambda aid: next(
+                    (f"Audit #{x['id']} • {x.get('regulation_title', 'Audit')[:62]} ({x['status']})" for x in all_records if x["id"] == aid),
+                    str(aid),
+                ),
+                key="rep_single_select",
+            )
+            rec = audit_db.get_audit_by_id(sel_id)
+            if rec:
+                risk_lbl = ui_theme.classify_record_risk(rec)
+                findings = rec.get("findings") or []
+                ver_c = sum(1 for f in findings if f.get("is_verified", True))
+                sources_lbl = ", ".join(rec.get("policy_sources") or []) or "All Indexed Policies"
+
+                with st.container(border=True):
+                    st.markdown(
+                        f"""
+                        <div style="display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:8px; margin-bottom:10px;">
+                            <span style="font-size:12px; font-weight:700; color:#94A3B8; letter-spacing:0.06em;">AUDIT RECORD #{rec['id']}</span>
+                            <div style="display:flex; gap:6px; align-items:center;">
+                                {_status_pill_html(rec['status'])}
+                                {_risk_pill_html(risk_lbl)}
+                            </div>
+                        </div>
+                        <div style="font-size:16px; font-weight:600; color:#F8FAFC; line-height:1.35; margin-bottom:8px;">
+                            {html.escape(rec.get('regulation_title') or 'Compliance Evaluation')}
+                        </div>
+                        <div class="mi-meta-grid">
+                            <div>
+                                <div class="mi-meta-item-lbl">Audit Timestamp</div>
+                                <div class="mi-meta-item-val">{html.escape(str(rec.get('timestamp', 'N/A')))}</div>
+                            </div>
+                            <div>
+                                <div class="mi-meta-item-lbl">Inference Model</div>
+                                <div class="mi-meta-item-val">{html.escape(str(rec.get('model_used', 'N/A')))}</div>
+                            </div>
+                            <div>
+                                <div class="mi-meta-item-lbl">Citations Verified</div>
+                                <div class="mi-meta-item-val">{ver_c} / {len(findings)} finding(s)</div>
+                            </div>
+                            <div>
+                                <div class="mi-meta-item-lbl">Policy Scope</div>
+                                <div class="mi-meta-item-val">{html.escape(sources_lbl[:55])}</div>
+                            </div>
+                        </div>
+                        <div style="font-size:11px; font-weight:600; text-transform:uppercase; letter-spacing:0.05em; color:#64748B; margin-bottom:4px;">Executive Summary</div>
+                        <div style="font-size:13px; color:#CBD5E1; line-height:1.55;">
+                            {html.escape(rec.get('reason') or 'No summary available.')}
+                        </div>
+                        """,
+                        unsafe_allow_html=True,
+                    )
+                    if rec.get("recommended_action"):
+                        st.markdown("<hr class='mi-divider'>", unsafe_allow_html=True)
+                        st.caption(f"**Recommended Action:** {rec.get('recommended_action')}")
+
+        with col_actions:
+            if rec:
+                eligible, msg = audit_db.is_certificate_eligible(rec)
+                if rec["status"] == "COMPLIANT" and eligible:
+                    doc_desc = "Issues a signed-layout Official Statutory Compliance Certificate confirming policy alignment."
+                elif rec["status"] == "NON_COMPLIANT" and eligible:
+                    doc_desc = "Generates a formal Statutory Non-Compliance Discrepancy Report detailing conflicting clauses."
+                else:
+                    doc_desc = msg
+                render_report_action_panel(
+                    scope="single",
+                    audit_id=rec["id"],
+                    key_prefix=f"rep_center_single_{rec['id']}",
+                    panel_title="Certificate & Export Actions",
+                    panel_desc=doc_desc,
                 )
-                st.write(f"**Regulation:** {rec.get('regulation_title', 'N/A')}")
-                st.write(f"**Summary:** {rec.get('reason', 'N/A')}")
-                if not eligible:
-                    st.warning(f"⚠ {msg}")
-                render_unified_export_bar(scope="single", audit_id=rec["id"], key_prefix=f"rep_center_single_{rec['id']}")
 
     with tab_batch:
-        st.caption("Select two or more specific Audit IDs to assemble a consolidated Batch PDF / CSV / JSON report.")
-        default_ids = [r["id"] for r in all_records[:min(3, len(all_records))]]
-        selected_ids = st.multiselect(
-            "Select Audit IDs for Batch Report",
-            options=[r["id"] for r in all_records],
-            default=default_ids,
-            format_func=lambda aid: next((f"#{x['id']} — {x.get('regulation_title', 'Audit')[:50]}" for x in all_records if x["id"] == aid), str(aid)),
-            key="rep_batch_ids",
-        )
-        custom_title = st.text_input("Report Subtitle", value="Consolidated Multi-Audit Compliance Report", key="rep_batch_title")
-        if selected_ids:
-            render_unified_export_bar(scope="batch", audit_ids=selected_ids, report_title=custom_title, key_prefix=f"rep_center_batch_{'_'.join(map(str, selected_ids[:4]))}")
-        else:
-            st.info("Select at least one Audit ID above.")
+        col_b_left, col_b_right = st.columns([1.6, 1.0], gap="large")
+        with col_b_left:
+            default_ids = [r["id"] for r in all_records[:min(3, len(all_records))]]
+            selected_ids = st.multiselect(
+                "Select Audit IDs for Consolidated Batch Report",
+                options=[r["id"] for r in all_records],
+                default=default_ids,
+                format_func=lambda aid: next((f"#{x['id']} — {x.get('regulation_title', 'Audit')[:54]}" for x in all_records if x["id"] == aid), str(aid)),
+                key="rep_batch_ids",
+            )
+            custom_title = st.text_input("Batch Report Title", value="Consolidated Multi-Audit Compliance Report", key="rep_batch_title")
+            if selected_ids:
+                batch_preview = audit_db.get_audit_records_by_ids(selected_ids)
+                st.dataframe(
+                    pd.DataFrame([
+                        {"Audit ID": r["id"], "Regulation": (r.get("regulation_title") or "")[:55], "Status": r["status"], "Date": r["timestamp"]}
+                        for r in batch_preview
+                    ]),
+                    use_container_width=True,
+                    hide_index=True,
+                )
+            else:
+                st.info("Select one or more Audit IDs to preview and export.")
+
+        with col_b_right:
+            if selected_ids:
+                render_report_action_panel(
+                    scope="batch",
+                    audit_ids=selected_ids,
+                    report_title=custom_title,
+                    key_prefix=f"rep_center_batch_{'_'.join(map(str, selected_ids[:4]))}",
+                    panel_title="Batch Report Exports",
+                    panel_desc=f"Compiles {len(selected_ids)} selected audit evaluation(s) with aggregate posture KPIs.",
+                )
 
     with tab_hist:
-        status_filter = st.selectbox(
-            "Historical Export Filter",
-            options=["ALL", "COMPLIANT", "NON_COMPLIANT", "INSUFFICIENT_EVIDENCE"],
-            key="rep_hist_filter",
-        )
-        filtered = audit_db.get_audit_records(status_filter=status_filter, limit=500)
-        st.write(f"**{len(filtered)}** historical audit record(s) matched.")
-        if filtered:
-            render_unified_export_bar(scope="history", records=filtered, report_title=f"Historical Compliance Governance Report ({status_filter})", key_prefix=f"rep_center_hist_{status_filter}")
+        col_h_left, col_h_right = st.columns([1.6, 1.0], gap="large")
+        with col_h_left:
+            status_filter = st.selectbox(
+                "Filter Historical Records by Verdict",
+                options=["ALL", "COMPLIANT", "NON_COMPLIANT", "INSUFFICIENT_EVIDENCE"],
+                key="rep_hist_filter",
+            )
+            filtered = audit_db.get_audit_records(status_filter=status_filter, limit=500)
+            if filtered:
+                m1, m2, m3 = st.columns(3)
+                m1.metric("Matched Records", len(filtered))
+                m2.metric("Compliant", sum(1 for r in filtered if r["status"] == "COMPLIANT"))
+                m3.metric("Non-Compliant", sum(1 for r in filtered if r["status"] == "NON_COMPLIANT"))
+                st.dataframe(
+                    pd.DataFrame([
+                        {"Audit ID": r["id"], "Regulation": (r.get("regulation_title") or "")[:55], "Status": r["status"], "Date": r["timestamp"]}
+                        for r in filtered[:15]
+                    ]),
+                    use_container_width=True,
+                    hide_index=True,
+                )
+            else:
+                st.info("No historical records match this status filter.")
+
+        with col_h_right:
+            if filtered:
+                render_report_action_panel(
+                    scope="history",
+                    records=filtered,
+                    report_title=f"Historical Compliance Governance Report ({status_filter})",
+                    key_prefix=f"rep_center_hist_{status_filter}",
+                    panel_title="Governance Archive Exports",
+                    panel_desc=f"Exports all {len(filtered)} matching records with executive health score and high-risk policy matrix.",
+                )
 
 
 # --- Workspace 7: ⚙ System Health ---
@@ -1402,16 +1625,20 @@ def render_system_health_view(
     compat_msg: str,
 ):
     """Real-time System Health & Diagnostics screen with explicit live status states."""
-    ui_theme.render_page_header(
-        kicker="⚙ SYSTEM HEALTH",
-        title="Local AI & Storage Infrastructure Diagnostics",
-        subtitle="Real-time telemetry across Ollama inference, HuggingFace embeddings, Qdrant vectors, and SQLite persistence.",
-    )
-
-    if st.button("⟳ Refresh Telemetry", type="secondary", key="btn_refresh_health"):
-        check_ollama_status.clear()
-        check_qdrant_status.clear()
-        st.rerun()
+    h_left, h_right = st.columns([4, 1.1])
+    with h_left:
+        ui_theme.render_page_header(
+            kicker="⚙ SYSTEM HEALTH",
+            title="Local AI & Storage Infrastructure Diagnostics",
+            subtitle="Real-time telemetry across Ollama inference, HuggingFace embeddings, Qdrant vectors, and SQLite persistence.",
+            icon_name="settings",
+        )
+    with h_right:
+        st.write("")
+        if st.button("⟳ Refresh Telemetry", type="secondary", key="btn_refresh_health", use_container_width=True):
+            check_ollama_status.clear()
+            check_qdrant_status.clear()
+            st.rerun()
 
     policy_files = [f for f in sorted(os.listdir(POLICIES_DIR)) if os.path.isfile(os.path.join(POLICIES_DIR, f))]
 
@@ -1491,14 +1718,15 @@ def main():
             f"""
             <div class="mi-brand-box">
                 <div style="display:flex; align-items:center; gap:9px;">
-                    {ui_theme.lucide_svg("shield", "#22D3EE", 22)}
+                    {ui_theme.lucide_svg("shield", "#3B82F6", 20)}
                     <div>
                         <p class="mi-brand-title">AI COMPLIANCE INTELLIGENCE</p>
-                        <p class="mi-brand-sub">Governance &amp; Policy Monitoring Platform</p>
+                        <p class="mi-brand-sub">Governance &amp; Policy Monitoring</p>
                     </div>
                 </div>
-                <span class="mi-version-pill">{APP_VERSION} • Offline AI</span>
+                <span class="mi-version-pill">{APP_VERSION} • Offline Local AI</span>
             </div>
+            <div class="mi-nav-label">Workspaces</div>
             """,
             unsafe_allow_html=True,
         )
@@ -1512,7 +1740,7 @@ def main():
 
         st.markdown("<hr class='mi-divider'>", unsafe_allow_html=True)
 
-        # Engine Configuration (accessible cleanly across all workspaces)
+        # Engine Configuration (clearly separated below workspace navigation)
         with st.expander("⚙ Engine Configuration", expanded=False):
             ollama_url = st.text_input("Ollama Base URL", value=OLLAMA_BASE_URL, key="ollama_base_url")
             ollama_reachable, _, available_models = check_ollama_status(ollama_url, "")
@@ -1543,11 +1771,11 @@ def main():
 
         st.markdown(
             f"""
-            <div style="padding: 4px 4px 0 4px;">
-                <div style="font-size:10.5px; font-weight:700; letter-spacing:0.08em; color:#64748B; margin-bottom:6px;">SYSTEM CONNECTIONS</div>
-                <div class="mi-sidebar-status"><span>Ollama ({html.escape(selected_llm)})</span><span style="color:{ol_dot};">● {'Online' if model_available else ('Model Missing' if ollama_reachable else 'Offline')}</span></div>
-                <div class="mi-sidebar-status"><span>Qdrant Vector Store</span><span style="color:{qd_dot};">● {indexed_points} pts</span></div>
-                <div class="mi-sidebar-status"><span>Local Embeddings</span><span style="color:{em_dot};">● {active_embed_dim or 0}-dim</span></div>
+            <div class="mi-sidebar-conn-card">
+                <div style="font-size:10px; font-weight:700; letter-spacing:0.08em; color:#64748B; margin-bottom:5px;">SYSTEM CONNECTIONS</div>
+                <div class="mi-sidebar-status"><span>Ollama ({html.escape(selected_llm)})</span><span style="color:{ol_dot}; font-weight:600;">● {'Online' if model_available else ('Model Missing' if ollama_reachable else 'Offline')}</span></div>
+                <div class="mi-sidebar-status"><span>Qdrant Vectors</span><span style="color:{qd_dot}; font-weight:600;">● {indexed_points} pts</span></div>
+                <div class="mi-sidebar-status"><span>Embeddings</span><span style="color:{em_dot}; font-weight:600;">● {active_embed_dim or 0}-dim</span></div>
             </div>
             """,
             unsafe_allow_html=True,
