@@ -49,7 +49,8 @@ DEFAULT_QDRANT_DB_PATH = os.getenv("QDRANT_PATH", "./qdrant_db")
 DEFAULT_COLLECTION_NAME = os.getenv("QDRANT_COLLECTION", "policies")
 
 OLLAMA_KEEP_ALIVE = "30m"
-OLLAMA_MAX_TOKENS = 450
+OLLAMA_MAX_TOKENS = 1024
+DEFAULT_CONTEXT_WINDOW = 6144
 DEFAULT_CONTEXT_MAX_CHARS = 13500
 CHUNK_SIZE = 512
 CHUNK_OVERLAP = 64
@@ -989,12 +990,12 @@ def build_ollama_llm(model_name: str, base_url: str) -> Ollama:
         model=model_name,
         base_url=base_url,
         request_timeout=120.0,
-        context_window=4096,
+        context_window=DEFAULT_CONTEXT_WINDOW,
         keep_alive=OLLAMA_KEEP_ALIVE,
         json_mode=True,
         thinking=False,
         additional_kwargs={
-            "num_ctx": 4096,
+            "num_ctx": DEFAULT_CONTEXT_WINDOW,
             "temperature": 0.0,
             "num_predict": OLLAMA_MAX_TOKENS,
             "top_k": 20,
@@ -1035,8 +1036,9 @@ class ComplianceAuditEngine:
             top_k_override=similarity_top_k,
         )
         ctx_win = getattr(llm, "context_window", None)
+        reserve_tokens = OLLAMA_MAX_TOKENS + 600
         dynamic_budget = (
-            max(DEFAULT_CONTEXT_MAX_CHARS, int(max(ctx_win - 1100, 2000) * 4.2))
+            max(DEFAULT_CONTEXT_MAX_CHARS, int(max(ctx_win - reserve_tokens, 2000) * 4.0))
             if isinstance(ctx_win, int) and ctx_win > 0
             else DEFAULT_CONTEXT_MAX_CHARS
         )
@@ -1060,11 +1062,19 @@ class ComplianceAuditEngine:
         )
         llm_resp = llm.complete(prompt_str)
         raw_text = getattr(llm_resp, "text", str(llm_resp))
+        raw_meta = getattr(llm_resp, "raw", None)
+        done_reason = raw_meta.get("done_reason") if isinstance(raw_meta, dict) else None
         t_llm = time.perf_counter() - t_llm_start
 
         # 3. JSON Parse + Algorithmic Evidence & Source Verification
         t_parse_start = time.perf_counter()
         structured_res = clean_and_parse_json(raw_text)
+        if done_reason == "length" and "raw_output" in structured_res:
+            structured_res["reason"] = (
+                f"{structured_res.get('reason', '')} (Output reached token limit {OLLAMA_MAX_TOKENS}; increase max tokens if complex.)"
+            ).strip()
+        retrieval_stats["done_reason"] = done_reason
+        retrieval_stats["output_truncated"] = done_reason == "length"
         verified_findings = verify_finding_evidence(structured_res.get("findings", []), retrieved_nodes)
         evidence_summary = summarize_evidence_quality(verified_findings)
         t_parse = time.perf_counter() - t_parse_start
