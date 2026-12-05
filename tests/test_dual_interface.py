@@ -410,6 +410,131 @@ class TestDualInterfaceExperience(unittest.TestCase):
         parsed_json = json.loads(audit_db.generate_report("json", scope="history", db_path=self.db_path))
         self.assertEqual(len(parsed_json), 3)
 
+    def test_7_repeated_audits_restart_persistence_and_error_handling(self):
+        """E2E validation: repeated Beginner & Advanced audits, DB persistence across restart, & UI error guards."""
+        audit_db.init_audit_db(self.db_path)
+
+        def _fake_audit_executor(**kwargs):
+            reg_txt = kwargs["regulation_text"]
+            if "90 days" in reg_txt or "every 90 days" in reg_txt:
+                status, reason = "COMPLIANT", "Rotation schedule meets requirement."
+                findings = [{"source_document": "POL-003-vendor-security.txt", "exact_quotation": "reviewed every 90 days", "is_verified": True, "verification_level": "VERIFIED", "discrepancy": "Meets requirement"}]
+            elif "15 minutes" in reg_txt:
+                status, reason = "NON_COMPLIANT", "60-minute VPN timeout exceeds 15-minute rule."
+                findings = [{"source_document": "POL-004.pdf", "page_number": 1, "exact_quotation": "60 minutes", "is_verified": True, "verification_level": "VERIFIED", "discrepancy": "60m > 15m"}]
+            else:
+                status, reason = "INSUFFICIENT_EVIDENCE", "Topic not present in indexed policy corpus."
+                findings = []
+            aid = audit_db.save_audit_record(
+                regulation_text=reg_txt,
+                status=status,
+                reason=reason,
+                findings=findings,
+                recommended_action="Review finding." if findings else "None",
+                regulation_title=kwargs.get("regulation_title") or "Test Check",
+                model_used=kwargs.get("selected_llm", "qwen3:8b"),
+                embedding_model=kwargs.get("selected_embed", "BAAI/bge-small-en-v1.5"),
+                vector_dim=kwargs.get("active_embed_dim", 384),
+                chunks_retrieved=6,
+                execution_time_seconds=0.12,
+                db_path=self.db_path,
+            )
+            return {
+                "audit_id": aid,
+                "regulation_title": kwargs.get("regulation_title") or "Test Check",
+                "regulation_text": reg_txt,
+                "status": status,
+                "structured_res": {"status": status, "reason": reason, "findings": findings, "recommended_action": "None", "limitations": "Review."},
+                "verified_findings": findings,
+                "evidence_summary": {"total_findings": len(findings), "verified_count": len(findings), "partial_count": 0, "unverified_count": 0, "evidence_confidence_pct": 100.0},
+                "retrieved_nodes": [],
+                "retrieval_stats": {"unique_documents_scanned": ["POL-003-vendor-security.txt"], "corpus_coverage_pct": 100.0, "chunks_sent_to_llm": 6, "context_truncated": False},
+                "raw_response": "{}",
+                "timings": {"retrieval_s": 0.02, "llm_s": 0.09, "verify_s": 0.01, "total_s": 0.12},
+            }
+
+        import streamlit as st
+        st.cache_data.clear()
+
+        with patch("audit_db.seed_mock_history_if_empty"), \
+             patch("compliance_core.probe_ollama_status", return_value=(True, True, ["qwen3:8b"])), \
+             patch("compliance_core.probe_qdrant_status", return_value=(6, 384)), \
+             patch("compliance_core.verify_index_compatibility", return_value=(True, "ok", {"embedding_model": "BAAI/bge-small-en-v1.5", "vector_dim": 384, "documents": ["POL-001.txt"], "document_count": 1})), \
+             patch("qdrant_client.QdrantClient", return_value=unittest.mock.MagicMock()), \
+             patch("llama_index.core.VectorStoreIndex.from_vector_store", return_value=object()), \
+             patch.object(compliance_core.ComplianceAuditEngine, "run_single_audit", side_effect=_fake_audit_executor):
+
+            # 1. Start in Beginner Mode, navigate to audit, submit empty error + 2 repeated audits
+            at = AppTest.from_file("ai_studio_code.py", default_timeout=45)
+            at.run()
+            at.sidebar.radio[1].set_value("audit").run()
+            self.assertFalse(at.exception)
+
+            # Empty text error handling (explicitly clear any pre-staged mock regulation text first)
+            at.radio(key="beg_input_source_radio").set_value("text").run()
+            at.text_area(key="beg_raw_text").set_value("").run()
+            at.button(key="btn_beg_run").click().run()
+            self.assertFalse(at.exception)
+            self.assertTrue(any("upload a document or paste some rules" in e.value.lower() for e in at.error))
+
+            # Repeat audit #1 (COMPLIANT)
+            at.text_area(key="beg_raw_text").set_value("Credentials must be reviewed every 90 days.").run()
+            at.button(key="btn_beg_run").click().run()
+            self.assertFalse(at.exception)
+            self.assertEqual(len(audit_db.get_audit_records(db_path=self.db_path)), 1)
+
+            # Repeat audit #2 (NON_COMPLIANT)
+            at.text_area(key="beg_raw_text").set_value("VPN idle timeout must be under 15 minutes.").run()
+            at.button(key="btn_beg_run").click().run()
+            self.assertFalse(at.exception)
+            self.assertEqual(len(audit_db.get_audit_records(db_path=self.db_path)), 2)
+
+            # 2. Switch to Advanced Mode & run audit #3 (INSUFFICIENT_EVIDENCE)
+            at.sidebar.radio[0].set_value("advanced").run()
+            self.assertFalse(at.exception)
+            at.radio(key="adv_input_source_radio").set_value("text").run()
+            at.text_area(key="adv_raw_text").set_value("Quantum lattice key exchange mandate.").run()
+            at.button(key="btn_unified_run").click().run()
+            self.assertFalse(at.exception)
+            records_before_restart = audit_db.get_audit_records(db_path=self.db_path)
+            self.assertEqual(len(records_before_restart), 3)
+            self.assertEqual({r["status"] for r in records_before_restart}, {"COMPLIANT", "NON_COMPLIANT", "INSUFFICIENT_EVIDENCE"})
+
+            # 3. Simulate full application restart (fresh AppTest session) & verify DB + Mode persistence
+            at_restart = AppTest.from_file("ai_studio_code.py", default_timeout=45)
+            at_restart.run()
+            self.assertFalse(at_restart.exception)
+            self.assertEqual(at_restart.session_state["interface_mode"], "advanced")
+            md_restart = "\n".join(m.value for m in at_restart.markdown)
+            self.assertIn("Credentials must be reviewed every 90 days", md_restart)
+            self.assertEqual(len(audit_db.get_audit_records(db_path=self.db_path)), 3)
+
+        # 4. Unreachable Ollama + Invalid URL error handling across Beginner & Advanced views
+        st.cache_data.clear()
+        with patch("audit_db.seed_mock_history_if_empty"), \
+             patch("compliance_core.probe_ollama_status", return_value=(False, False, [])), \
+             patch("compliance_core.probe_qdrant_status", return_value=(0, None)):
+            at_err = AppTest.from_file("ai_studio_code.py", default_timeout=45)
+            at_err.run()
+            self.assertFalse(at_err.exception)
+            # Advanced audit run button disabled safely & invalid URL flags sidebar warning
+            at_err.sidebar.radio[0].set_value("advanced").run()
+            at_err.sidebar.radio[1].set_value("audit").run()
+            self.assertFalse(at_err.exception)
+            self.assertTrue(at_err.button(key="btn_unified_run").disabled)
+            at_err.sidebar.text_input(key="ollama_base_url").set_value("file:///invalid-endpoint").run()
+            self.assertFalse(at_err.exception)
+            self.assertTrue(any("http://" in w.value for w in at_err.sidebar.warning))
+
+            # Beginner mode health & audit handle offline/error cleanly too
+            at_err.sidebar.radio[0].set_value("beginner").run()
+            at_err.sidebar.radio[1].set_value("audit").run()
+            self.assertFalse(at_err.exception)
+            self.assertTrue(at_err.button(key="btn_beg_run").disabled)
+            at_err.sidebar.radio[1].set_value("health").run()
+            self.assertFalse(at_err.exception)
+        st.cache_data.clear()
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -1800,7 +1800,10 @@ def _handle_policy_uploads(uploaded_files, rebuild_cta_label: str):
                 while chunk := uploaded_file.read(8 * 1024 * 1024):
                     f.write(chunk)
             if clean_name.lower().endswith(".pdf"):
-                extracted_chk = extract_text_from_file(tmp_path).strip()
+                try:
+                    extracted_chk = compliance_core._extract_pdf_pages(tmp_path).strip()
+                except Exception as pdf_err:
+                    extracted_chk = f"[Error reading {clean_name}: {pdf_err}]"
                 if extracted_chk.startswith("[No readable text") or extracted_chk.startswith("[Error"):
                     os.remove(tmp_path)
                     st.error(f"Rejected `{clean_name}`: {extracted_chk}")

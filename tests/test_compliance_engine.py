@@ -624,6 +624,311 @@ class TestComplianceEngine(unittest.TestCase):
         with self.assertRaises(ValueError):
             compliance_core.build_ollama_llm("qwen3:8b", "ftp://localhost:11434")
 
+    def test_real_pdf_upload_extraction_retrieval_and_page_citations(self):
+        """E2E validation: real PDF upload handler, corrupt/empty rejection, extraction, retrieval & Page 3 citation."""
+        import io
+        from unittest.mock import patch
+        import qdrant_client
+        from reportlab.pdfgen import canvas
+        from llama_index.core import Settings, VectorStoreIndex
+        from llama_index.vector_stores.qdrant import QdrantVectorStore
+        import compliance_core
+        import ai_studio_code
+
+        temp_dir = tempfile.mkdtemp(prefix="test_real_upload_")
+        try:
+            pol_dir = os.path.join(temp_dir, "policies")
+            q_dir = os.path.join(temp_dir, "qdrant")
+            os.makedirs(pol_dir)
+            os.makedirs(q_dir)
+
+            buf = io.BytesIO()
+            c = canvas.Canvas(buf)
+            pages = [
+                "Page 1 Section 1.1: Workforce workstations must lock screen after 5 minutes.",
+                "Page 2 Section 2.1: Encryption keys are escrowed in FIPS 140-3 Level 3 HSMs.",
+                "Page 3 Section 3.1: Ransomware air-gapped recovery snapshots are captured every 6 hours.",
+            ]
+            for idx_p, body in enumerate(pages, start=1):
+                c.drawString(60, 740, f"Uploaded Policy - Page {idx_p}")
+                c.drawString(60, 720, body)
+                c.showPage()
+            c.save()
+            valid_pdf_bytes = buf.getvalue()
+
+            class _FakeUpload:
+                def __init__(self, name, raw_bytes, file_id):
+                    self.name = name
+                    self._bio = io.BytesIO(raw_bytes)
+                    self.size = len(raw_bytes)
+                    self.file_id = file_id
+
+                def seek(self, pos):
+                    return self._bio.seek(pos)
+
+                def read(self, n=-1):
+                    return self._bio.read(n)
+
+            uploads = [
+                _FakeUpload("../../uploaded_cloud_controls.pdf", valid_pdf_bytes, "u1"),
+                _FakeUpload("corrupt_payload.pdf", b"%PDF-1.4\n%%invalid-unreadable-stream", "u2"),
+                _FakeUpload("empty_doc.pdf", b"", "u3"),
+            ]
+
+            with patch.object(ai_studio_code, "POLICIES_DIR", pol_dir), \
+                 patch.object(ai_studio_code.st, "session_state", {"processed_policy_uploads": set()}), \
+                 patch.object(ai_studio_code.st, "warning") as m_warn, \
+                 patch.object(ai_studio_code.st, "error") as m_err, \
+                 patch.object(ai_studio_code.st, "info"), \
+                 patch.object(ai_studio_code.st, "success") as m_ok:
+                ai_studio_code._handle_policy_uploads(uploads, "Rebuild Policy Library")
+                m_warn.assert_called_once()
+                m_err.assert_called_once()
+                m_ok.assert_called_once()
+
+            saved_files = sorted(os.listdir(pol_dir))
+            self.assertEqual(saved_files, ["uploaded_cloud_controls.pdf"])
+
+            uploaded_path = os.path.join(pol_dir, "uploaded_cloud_controls.pdf")
+            extracted = compliance_core.extract_text_from_file(uploaded_path)
+            self.assertIn("air-gapped recovery snapshots are captured every 6 hours", extracted)
+
+            embed_model, vec_dim, emb_err = compliance_core.load_embedding_model_uncached(compliance_core.DEFAULT_EMBEDDING_MODEL)
+            self.assertIsNone(emb_err)
+            client = qdrant_client.QdrantClient(path=q_dir)
+            try:
+                num_chunks, files = compliance_core.PolicyRetrievalEngine.ingest_policies(
+                    policies_dir=pol_dir,
+                    qdrant_client_inst=client,
+                    collection_name="test_upload_pdf",
+                    embed_model=embed_model,
+                    embed_model_name=compliance_core.DEFAULT_EMBEDDING_MODEL,
+                    vec_dim=vec_dim,
+                    qdrant_db_path=q_dir,
+                )
+                self.assertEqual(files, ["uploaded_cloud_controls.pdf"])
+                self.assertGreaterEqual(num_chunks, 3)
+
+                Settings.embed_model = embed_model
+                idx = VectorStoreIndex.from_vector_store(QdrantVectorStore(client=client, collection_name="test_upload_pdf"))
+                ranked, _ = compliance_core.PolicyRetrievalEngine.retrieve_and_rank(
+                    idx, "ransomware air-gapped recovery snapshots 6 hours", num_chunks
+                )
+                top_meta = ranked[0].node.metadata
+                self.assertEqual(top_meta.get("file_name"), "uploaded_cloud_controls.pdf")
+                self.assertEqual(top_meta.get("page_number"), 3)
+
+                ctx = compliance_core.PolicyRetrievalEngine.format_attributed_context(ranked)
+                self.assertIn("[Source: uploaded_cloud_controls.pdf | Page 3]", ctx)
+
+                # Deliberately supply wrong source_document to assert algorithmic source correction + Page 3 attribution
+                verified = compliance_core.verify_finding_evidence(
+                    [{
+                        "source_document": "wrong_doc.txt",
+                        "exact_quotation": "Ransomware air-gapped recovery snapshots are captured every 6 hours.",
+                        "regulatory_provision": "Disaster Recovery Snapshot Cadence",
+                    }],
+                    ranked,
+                    verdict_status="COMPLIANT",
+                )
+                self.assertTrue(verified[0]["is_verified"])
+                self.assertEqual(verified[0]["source_document"], "uploaded_cloud_controls.pdf")
+                self.assertEqual(verified[0]["attribution_status"], "corrected")
+                self.assertEqual(verified[0]["page_number"], 3)
+                self.assertIn("Page 3", verified[0]["verification_note"])
+            finally:
+                client.close()
+        finally:
+            shutil.rmtree(temp_dir, ignore_errors=True)
+
+    def test_temporal_unit_normalization_helper(self):
+        """Regression test: deterministic duration/cadence conversions across mismatched time units."""
+        import compliance_core
+
+        note_mixed = compliance_core.build_temporal_normalization_note(
+            "Models exceeding 10% drift must shut down within 24 hours.",
+            "Policy Section 5.2 requires model offline re-evaluation within 14 days.\n\n[Source: POL-001]\nUnrelated archive keeps logs for 90 days.",
+        )
+        self.assertIn("policy 14 days = 336 hours", note_mixed)
+        self.assertIn("regulation 24 hours = 1 day", note_mixed)
+        self.assertNotIn("90 days", note_mixed)
+
+        # Unrelated topic with zero keyword overlap must emit zero unit bridge (e.g., E09 radiation vs 30-day archive)
+        self.assertEqual(
+            compliance_core.build_temporal_normalization_note(
+                "Clinical nuclear laboratories must file radiation dosimetry records for 30 years.",
+                "Customer PII deletion records are kept for 30 days.",
+            ),
+            "",
+        )
+
+        note_cadence = compliance_core.build_temporal_normalization_note(
+            "Keys must rotate at least every 180 days.",
+            "Keys rotate automatically every 90 days.",
+        )
+        self.assertIn("at least every 180 days", note_cadence)
+        self.assertIn("COMPLIANT", note_cadence)
+
+        # Equal units with no 'at least every' should emit zero extra prompt clutter
+        self.assertEqual(
+            compliance_core.build_temporal_normalization_note("Notify within 12 hours.", "Notify within 48 hours."),
+            "",
+        )
+        self.assertEqual(compliance_core.build_temporal_normalization_note("Use MFA.", "MFA required."), "")
+
+    def test_mixed_multiclause_verdict_consolidation_combinations(self):
+        """Regression test: deterministic consolidation across all COMPLIANT, NON_COMPLIANT & INSUFFICIENT_EVIDENCE mixes."""
+        import json
+        import compliance_core
+
+        def _f(cls, doc="POL-A.txt", quote="Sample quoted clause.", disc="Matched clause."):
+            return {
+                "source_document": doc,
+                "exact_quotation": quote,
+                "regulatory_provision": "Provision X",
+                "discrepancy": disc,
+                "clause_status": cls,
+                "recommended_action": "None" if cls == "COMPLIANT" else "Remediate",
+            }
+
+        # Exhaustive 8-case combinations matrix (even when LLM raw status wrongly claims COMPLIANT)
+        matrix = [
+            ("COMPLIANT", [_f("COMPLIANT"), _f("COMPLIANT")], "COMPLIANT"),
+            ("NON_COMPLIANT", [_f("NON_COMPLIANT")], "NON_COMPLIANT"),
+            ("COMPLIANT", [_f("COMPLIANT"), _f("NON_COMPLIANT")], "NON_COMPLIANT"),
+            ("COMPLIANT", [_f("NON_COMPLIANT"), _f("COMPLIANT")], "NON_COMPLIANT"),
+            ("INSUFFICIENT_EVIDENCE", [_f("NON_COMPLIANT"), _f("INSUFFICIENT_EVIDENCE")], "NON_COMPLIANT"),
+            ("COMPLIANT", [_f("COMPLIANT"), _f("NON_COMPLIANT"), _f("INSUFFICIENT_EVIDENCE")], "NON_COMPLIANT"),
+            ("COMPLIANT", [_f("COMPLIANT"), _f("INSUFFICIENT_EVIDENCE")], "INSUFFICIENT_EVIDENCE"),
+            ("INSUFFICIENT_EVIDENCE", [_f("INSUFFICIENT_EVIDENCE")], "INSUFFICIENT_EVIDENCE"),
+            ("INSUFFICIENT_EVIDENCE", [], "INSUFFICIENT_EVIDENCE"),
+        ]
+        for raw_st, findings, expected in matrix:
+            raw_json = json.dumps({"status": raw_st, "reason": "Summary.", "findings": findings})
+            parsed = compliance_core.clean_and_parse_json(raw_json)
+            self.assertEqual(
+                parsed["status"], expected,
+                f"Failed consolidation for raw={raw_st}, clauses={[x.get('clause_status') for x in findings]}"
+            )
+
+    def test_quantitative_and_audit_engine_verdict_consolidation(self):
+        """Regression test: numeric/strength contradictions cannot be masked as COMPLIANT; compliant bounds & insufficiency preserved."""
+        import json
+        from types import SimpleNamespace
+        from unittest.mock import patch
+        import compliance_core
+        import audit_db
+
+        # Case 1: Mixed findings where Finding 2 mislabels a shorter retention floor as 'stricter' & raw status claims COMPLIANT
+        contradictory_json = json.dumps({
+            "findings": [
+                {
+                    "source_document": "POL-X.txt",
+                    "exact_quotation": "Vendor access is revoked within 24 hours.",
+                    "regulatory_provision": "Vendor access must be revoked within 24 hours.",
+                    "discrepancy": "Meets requirement.",
+                    "clause_status": "COMPLIANT",
+                },
+                {
+                    "source_document": "POL-X.txt",
+                    "exact_quotation": "Records are archived for 2 years.",
+                    "regulatory_provision": "Records must be archived for at least 5 years.",
+                    "discrepancy": "is stricter than requirement",
+                    "clause_status": "COMPLIANT",
+                },
+            ],
+            "reason": "Revocation passes within 24 hours, archival keeps 2 years.",
+            "status": "COMPLIANT",
+        })
+        res_bad = compliance_core.clean_and_parse_json(contradictory_json)
+        self.assertEqual(res_bad["status"], "NON_COMPLIANT")
+        self.assertTrue(res_bad["verdict_consolidation"]["overridden"])
+
+        # Case 2: Inverse stricter controls stay COMPLIANT (shorter interval/timeout, longer retention)
+        compliant_json = json.dumps({
+            "findings": [
+                {
+                    "source_document": "POL-Y.pdf",
+                    "exact_quotation": "Keys rotate automatically every 90 days.",
+                    "regulatory_provision": "Master keys must rotate at least every 180 days.",
+                    "discrepancy": "More frequent than 180-day ceiling.",
+                    "clause_status": "COMPLIANT",
+                },
+                {
+                    "source_document": "POL-Y.pdf",
+                    "exact_quotation": "Employee files retained for 7 years.",
+                    "regulatory_provision": "Employee files must be retained for at least 5 years.",
+                    "discrepancy": "Exceeds 5-year retention minimum.",
+                    "clause_status": "COMPLIANT",
+                },
+            ],
+            "reason": "All provisions satisfied.",
+            "status": "COMPLIANT",
+        })
+        res_ok = compliance_core.clean_and_parse_json(compliant_json)
+        self.assertEqual(res_ok["status"], "COMPLIANT")
+        self.assertFalse(res_ok["verdict_consolidation"]["overridden"])
+
+        # Case 3: Genuine INSUFFICIENT_EVIDENCE (both empty findings and explicit topic-gap finding) preserved
+        insuff_explicit = json.dumps({
+            "findings": [{
+                "source_document": "POL-001.txt",
+                "exact_quotation": "None",
+                "regulatory_provision": "Specialized maritime ballast water log",
+                "discrepancy": "Internal policies do not address maritime operations.",
+                "clause_status": "INSUFFICIENT_EVIDENCE",
+            }],
+            "reason": "No applicable maritime policy present.",
+            "status": "INSUFFICIENT_EVIDENCE",
+        })
+        self.assertEqual(compliance_core.clean_and_parse_json(insuff_explicit)["status"], "INSUFFICIENT_EVIDENCE")
+
+        # Case 3B: Cited internal policy clause violating an omission scope stays NON_COMPLIANT when fallback_status is NON_COMPLIANT
+        omission_nc = json.dumps({
+            "findings": [{
+                "source_document": "POL-002.txt",
+                "exact_quotation": "4.1 Customer data requires opt-in consent.",
+                "regulatory_provision": "Consent required for customer and synthetic data",
+                "discrepancy": "Policy addresses customer data but does not address synthetic data consent.",
+            }],
+            "reason": "Policy fails full scope.",
+            "status": "NON_COMPLIANT",
+        })
+        self.assertEqual(compliance_core.clean_and_parse_json(omission_nc)["status"], "NON_COMPLIANT")
+
+        # Case 4: Full ComplianceAuditEngine.run_single_audit persistence records consolidated NON_COMPLIANT to DB
+        temp_dir = tempfile.mkdtemp(prefix="test_consolidate_db_")
+        try:
+            db_p = os.path.join(temp_dir, "consolidate.db")
+            audit_db.init_audit_db(db_p)
+            mock_node = SimpleNamespace(
+                node=SimpleNamespace(metadata={"file_name": "POL-X.txt"}, get_content=lambda **kw: "Vendor access is revoked within 24 hours. Records are archived for 2 years."),
+                get_content=lambda: "Vendor access is revoked within 24 hours. Records are archived for 2 years.",
+                score=0.9,
+            )
+            mock_llm = SimpleNamespace(
+                context_window=6144,
+                complete=lambda prompt: SimpleNamespace(text=contradictory_json, raw={"done_reason": "stop"}),
+            )
+            with patch.object(compliance_core.PolicyRetrievalEngine, "retrieve_and_rank", return_value=([mock_node], {"total_chunks_scanned": 1, "unique_documents_scanned": ["POL-X.txt"]})):
+                out = compliance_core.ComplianceAuditEngine.run_single_audit(
+                    regulation_text="Revoke within 24h and archive at least 5 years.",
+                    regulation_title="Mixed Audit Check",
+                    index=object(),
+                    llm=mock_llm,
+                    total_indexed_points=1,
+                    selected_llm="mock-llm",
+                    selected_embed="BAAI/bge-small-en-v1.5",
+                    active_embed_dim=384,
+                    save_to_db=True,
+                    db_path=db_p,
+                )
+            self.assertEqual(out["status"], "NON_COMPLIANT")
+            saved = audit_db.get_audit_by_id(out["audit_id"], db_path=db_p)
+            self.assertEqual(saved["status"], "NON_COMPLIANT")
+        finally:
+            shutil.rmtree(temp_dir, ignore_errors=True)
+
 
 if __name__ == "__main__":
     unittest.main()

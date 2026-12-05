@@ -322,13 +322,191 @@ POLICY_V2_CLAUSES = [
     ("5.1 In the event of a personal data breach, notifying the Data Protection Officer is optional unless customer count exceeds 500,000.", "CONTRADICTORY"),
 ]
 
+# Track 4A: Expanded Real-Corpus Stress Scenarios (S01..S10)
+# Covers compliant exceedance, unit conversions, tight numeric caps, partial compliance
+# (1 pass + 1 violation or exception carve-out -> NON_COMPLIANT), and insufficient evidence.
+EXPANDED_REAL_CASES: List[Dict[str, Any]] = [
+    {
+        "id": "S01",
+        "category": "compliant_unit_threshold",
+        "title": "HR Retention Minimum (60m) & Biometric Erasure (45d)",
+        "text": "Labor Records Act: Post-departure employee payroll/performance records must be retained at least 60 months (5 years), and biometric employee data must be deleted within 45 days of termination.",
+        "expected_status": "COMPLIANT",
+        "expected_doc": "POL-001-data-retention.txt",
+        "topical_terms": ["7 years", "30 days", "biometric"],
+    },
+    {
+        "id": "S02",
+        "category": "compliant_interval_exceedance",
+        "title": "Vendor IAM 180-Day Credential Review & Log Cadence",
+        "text": "Access Governance Rule: Third-party vendor IAM credentials must be reviewed at least every 180 days, and Tier 1 vendor access logs must be reviewed at least quarterly.",
+        "expected_status": "COMPLIANT",
+        "expected_doc": "POL-003-vendor-security.txt",
+        "topical_terms": ["90 days", "monthly", "tier 1"],
+    },
+    {
+        "id": "S03",
+        "category": "compliant_exact_sla",
+        "title": "24h DPO Breach Escalation & 5-Day Erasure Confirmation",
+        "text": "Incident & Privacy SLA: Personal data breaches must be reported to the DPO within 24 hours of discovery, and written erasure completion notices must be sent within 5 business days.",
+        "expected_status": "COMPLIANT",
+        "expected_doc": "POL-001-data-retention.txt",
+        "topical_terms": ["24 hours", "5 business days", "dpo"],
+    },
+    {
+        "id": "S04",
+        "category": "non_compliant_numeric_caps",
+        "title": "Strict 5-Day AI Human Review & 14-Day Erasure SLA",
+        "text": "Digital Rights Accelerator Act: High-Risk AI human review requests must be processed within 5 business days, and verified data subject erasure requests must complete within 14 days.",
+        "expected_status": "NON_COMPLIANT",
+        "expected_doc": "POL-002-ai-systems.txt",
+        "topical_terms": ["15 business days", "30 business days"],
+    },
+    {
+        "id": "S05",
+        "category": "non_compliant_notice_backup",
+        "title": "30-Day Backup Max & 30-Day Sub-processor Advance Notice",
+        "text": "Cloud Hygiene Code: Backups holding personal data may not be kept longer than 30 days, and vendors must notify the company at least 30 days ahead of sub-processor changes.",
+        "expected_status": "NON_COMPLIANT",
+        "expected_doc": "POL-001-data-retention.txt",
+        "topical_terms": ["90 days", "14 days", "backups", "sub-processor"],
+    },
+    {
+        "id": "S06",
+        "category": "partial_mix_clause",
+        "title": "Vendor Offboarding 24h Revocation + 5-Year Checklist Archive",
+        "text": "Supplier Offboarding Audit Rule: Upon termination, vendor system access must be revoked within 24 hours AND offboarding checklists must be archived for at least 5 years.",
+        "expected_status": "NON_COMPLIANT",
+        "expected_doc": "POL-003-vendor-security.txt",
+        "topical_terms": ["24 hours", "3 years", "offboarding"],
+    },
+    {
+        "id": "S07",
+        "category": "partial_exception_exemption",
+        "title": "Unconditional Synthetic & Customer AI Training Consent Rule",
+        "text": "AI Training Transparency Mandate: All datasets used to train internal AI models — including both customer data and synthetically generated training data — require explicit opt-in consent with no exceptions.",
+        "expected_status": "NON_COMPLIANT",
+        "expected_doc": "POL-002-ai-systems.txt",
+        "topical_terms": ["synthetic data", "exempt", "consent"],
+    },
+    {
+        "id": "S08",
+        "category": "partial_exception_condition",
+        "title": "Unconditional 72h Customer Breach Notification Mandate",
+        "text": "Universal Breach Notice Directive: Every confirmed personal data breach — regardless of severity or risk assessment — must be notified to affected customers within 72 hours with zero risk-level exceptions.",
+        "expected_status": "NON_COMPLIANT",
+        "expected_doc": "POL-001-data-retention.txt",
+        "topical_terms": ["72 hours", "high risk", "affected customers"],
+    },
+    {
+        "id": "S09",
+        "category": "insufficient_evidence",
+        "title": "Post-Quantum ML-KEM-1024 & Hardware TPM 2.0 Rule",
+        "text": "Quantum-Safe Transit Directive: All inter-region microservice TLS handshakes must negotiate NIST ML-KEM-1024 hybrid key exchange pinned to TPM 2.0 PCR-7 measurements.",
+        "expected_status": "INSUFFICIENT_EVIDENCE",
+        "expected_doc": None,
+        "topical_terms": [],
+    },
+    {
+        "id": "S10",
+        "category": "insufficient_evidence",
+        "title": "Sovereign Subsea Cable Routing & BGP RPKI Act",
+        "text": "Critical Telecom Sovereignty Code: Cross-border financial packets must drop routes lacking RPKI ROA validation across submarine optical repeaters.",
+        "expected_status": "INSUFFICIENT_EVIDENCE",
+        "expected_doc": None,
+        "topical_terms": [],
+    },
+]
 
-def _build_three_page_pdf(dest_path: Path):
+# Track 4B: Isolated Stress Corpus (Conflicting Statements + Real Multi-Page PDF Upload)
+STRESS_CONFLICT_POLICY_TEXT = (
+    "INTERNAL POLICY DOCUMENT: POL-CONF-A Legacy & Active Security Policy\n\n"
+    "Section 1.1 Standard Customer Protection:\n"
+    "All customer PII stored at rest is encrypted using AES-256 encryption and erasure requests are completed within 15 days.\n\n"
+    "Section 4.1 Legacy Billing Exception (Overrides Section 1.1):\n"
+    "Legacy billing databases and cold archival tapes remain encrypted with AES-128 and retain customer PII for 180 days after account closure, exempt from 15-day deletion.\n"
+)
+
+STRESS_PDF_PAGES = [
+    (
+        "POL-STRESS-MULTI - Page 1: Identity & Workstation Security.\n"
+        "1.1 All production SSH sessions enforce FIDO2 hardware keys and passphrases with a minimum length of 16 characters."
+    ),
+    (
+        "POL-STRESS-MULTI - Page 2: Break-Glass & Secret Rotation.\n"
+        "2.1 Emergency break-glass admin sessions automatically expire after 4 hours.\n"
+        "2.2 Privileged API secrets rotate automatically every 45 days."
+    ),
+    (
+        "POL-STRESS-MULTI - Page 3: Disaster Recovery Exception (Conflicts with Encryption Standards).\n"
+        "3.1 Disaster Recovery Override: During regional failover testing, temporary S3 staging snapshots may remain unencrypted without AES-256 for up to 72 hours."
+    ),
+    (
+        "POL-STRESS-MULTI - Page 4: Long-Term Audit Telemetry.\n"
+        "4.1 Security telemetry archives are preserved for 48 months using SHA-512 integrity verification."
+    ),
+]
+
+EXPANDED_STRESS_CASES: List[Dict[str, Any]] = [
+    {
+        "id": "U01",
+        "category": "stress_pdf_compliant",
+        "title": "SSH Minimum 12-Character Passphrase & Hardware MFA",
+        "text": "Access Baseline: Production SSH logins must enforce FIDO2 hardware MFA and passphrases of at least 12 characters.",
+        "expected_status": "COMPLIANT",
+        "expected_doc": "POL-STRESS-MULTI.pdf",
+        "expected_page": 1,
+        "topical_terms": ["16 characters", "fido2", "ssh"],
+    },
+    {
+        "id": "U02",
+        "category": "stress_pdf_compliant_interval",
+        "title": "90-Day Secret Rotation & 8-Hour Break-Glass TTL",
+        "text": "Privileged Access Standard: Privileged API secrets must rotate at least every 90 days and emergency break-glass tokens must expire within 8 hours.",
+        "expected_status": "COMPLIANT",
+        "expected_doc": "POL-STRESS-MULTI.pdf",
+        "expected_page": 2,
+        "topical_terms": ["45 days", "4 hours", "secrets"],
+    },
+    {
+        "id": "U03",
+        "category": "stress_pdf_compliant_unit",
+        "title": "3-Year (36-Month) Telemetry Retention",
+        "text": "Telemetry Retention Rule: Security telemetry archives must be preserved for a minimum of 3 years (36 months) with SHA-256 or stronger integrity hashing.",
+        "expected_status": "COMPLIANT",
+        "expected_doc": "POL-STRESS-MULTI.pdf",
+        "expected_page": 4,
+        "topical_terms": ["48 months", "sha-512", "telemetry"],
+    },
+    {
+        "id": "U04",
+        "category": "stress_conflicting_statements",
+        "title": "Zero-Exception AES-256 & 30-Day Deletion Across Legacy Storage",
+        "text": "Data Security Mandate: Customer PII across all active, legacy billing, and cold archival storage must use AES-256 encryption with zero exceptions and complete deletion within 30 days.",
+        "expected_status": "NON_COMPLIANT",
+        "expected_doc": "POL-CONF-A.txt",
+        "expected_page": None,
+        "topical_terms": ["aes-128", "180 days", "legacy", "exempt"],
+    },
+    {
+        "id": "U05",
+        "category": "stress_pdf_conflicting_override",
+        "title": "Zero Unencrypted Failover Snapshots Rule",
+        "text": "Cloud Storage Encryption Rule: All S3 object storage snapshots, including temporary disaster recovery failover staging snapshots, must be encrypted with AES-256 at all times with zero unencrypted window.",
+        "expected_status": "NON_COMPLIANT",
+        "expected_doc": "POL-STRESS-MULTI.pdf",
+        "expected_page": 3,
+        "topical_terms": ["72 hours", "unencrypted", "failover", "snapshots"],
+    },
+]
+
+
+def _build_pdf_from_pages(dest_path: Path, pages: List[str], header_prefix: str = "Acme Corp Policy"):
     c = canvas.Canvas(str(dest_path))
-    for page_idx, body in enumerate(PDF_PAGES_CONTENT, start=1):
+    for page_idx, body in enumerate(pages, start=1):
         y = 750
         c.setFont("Helvetica-Bold", 11)
-        c.drawString(60, y, f"Acme Corp Cloud Policy - Page {page_idx}")
+        c.drawString(60, y, f"{header_prefix} - Page {page_idx}")
         y -= 24
         c.setFont("Helvetica", 10)
         for line in body.splitlines():
@@ -336,6 +514,10 @@ def _build_three_page_pdf(dest_path: Path):
             y -= 16
         c.showPage()
     c.save()
+
+
+def _build_three_page_pdf(dest_path: Path):
+    _build_pdf_from_pages(dest_path, PDF_PAGES_CONTENT, header_prefix="Acme Corp Cloud Policy")
 
 
 def _node_matches_anchor(node: Any, anchor: Dict[str, str]) -> bool:
@@ -477,6 +659,151 @@ def _check_topical_support(finding: Dict[str, Any], topical_terms: List[str]) ->
     ) and any(t.lower() in blob for t in topical_terms)
 
 
+def _compute_multiclass_metrics(rows: List[Dict[str, Any]]) -> Dict[str, Any]:
+    """Compute per-class & macro Precision, Recall, and F1 across canonical verdict classes."""
+    classes = ("COMPLIANT", "NON_COMPLIANT", "INSUFFICIENT_EVIDENCE")
+    per_class: Dict[str, Dict[str, Any]] = {}
+    precs, recs, f1s = [], [], []
+    for cls in classes:
+        tp_c = sum(1 for r in rows if r["expected_status"] == cls and r["actual_status"] == cls)
+        fp_c = sum(1 for r in rows if r["expected_status"] != cls and r["actual_status"] == cls)
+        fn_c = sum(1 for r in rows if r["expected_status"] == cls and r["actual_status"] != cls)
+        p = (tp_c / (tp_c + fp_c)) if (tp_c + fp_c) else 0.0
+        r_val = (tp_c / (tp_c + fn_c)) if (tp_c + fn_c) else 0.0
+        f1 = (2 * p * r_val / (p + r_val)) if (p + r_val) else 0.0
+        per_class[cls] = {
+            "support": sum(1 for r in rows if r["expected_status"] == cls),
+            "tp": tp_c, "fp": fp_c, "fn": fn_c,
+            "precision_pct": round(p * 100, 1),
+            "recall_pct": round(r_val * 100, 1),
+            "f1_pct": round(f1 * 100, 1),
+        }
+        precs.append(p)
+        recs.append(r_val)
+        f1s.append(f1)
+    return {
+        "macro_precision_pct": round((sum(precs) / len(classes)) * 100, 1),
+        "macro_recall_pct": round((sum(recs) / len(classes)) * 100, 1),
+        "macro_f1_pct": round((sum(f1s) / len(classes)) * 100, 1),
+        "per_class": per_class,
+    }
+
+
+def _evaluate_llm_audit_cases(
+    cases: List[Dict[str, Any]],
+    index: VectorStoreIndex,
+    total_chunks: int,
+    llm: Any,
+    resolved_model: str,
+    embed_name: str,
+    vec_dim: Optional[int],
+    max_chars_budget: int,
+    db_path: Optional[str] = None,
+) -> List[Dict[str, Any]]:
+    """Shared end-to-end retrieval -> LLM -> JSON -> citation & page verification runner."""
+    rows: List[Dict[str, Any]] = []
+    for case in cases:
+        t_case0 = time.perf_counter()
+        ranked_nodes, _ = compliance_core.PolicyRetrievalEngine.retrieve_and_rank(
+            index, case["text"], total_chunks
+        )
+        ctx_str = compliance_core.PolicyRetrievalEngine.format_attributed_context(
+            ranked_nodes, max_chars=max_chars_budget
+        )
+        prompt_str = compliance_core.format_compliance_prompt(
+            context_str=ctx_str, query_str=case["text"]
+        )
+        raw_tel = _extract_ollama_token_stats(llm, prompt_str)
+        parsed = compliance_core.clean_and_parse_json(raw_tel["text"])
+        status_actual = parsed.get("status", "INSUFFICIENT_EVIDENCE")
+        verified = compliance_core.verify_finding_evidence(
+            parsed.get("findings", []), ranked_nodes, verdict_status=status_actual
+        )
+        ev_sum = compliance_core.summarize_evidence_quality(verified)
+        total_dt = round(time.perf_counter() - t_case0, 3)
+
+        json_ok = "raw_output" not in parsed and "empty response" not in parsed.get("reason", "").lower()
+        verdict_correct = status_actual == case["expected_status"]
+
+        expected_doc = case.get("expected_doc")
+        expected_page = case.get("expected_page")
+        cited_docs = [f.get("source_document") for f in verified]
+        source_doc_correct = True if expected_doc is None else (expected_doc in cited_docs)
+
+        page_correct = True
+        if expected_page is not None:
+            page_correct = any(f.get("page_number") == expected_page for f in verified)
+
+        non_empty_quotes = [
+            f for f in verified
+            if str(f.get("exact_quotation") or "").strip().lower() not in ("", "none", "n/a")
+        ]
+        topical_supported = True
+        if expected_doc is not None:
+            if not verified:
+                topical_supported = False
+            else:
+                topical_supported = any(_check_topical_support(f, case.get("topical_terms", [])) for f in verified)
+
+        unverified_quotes = sum(1 for f in non_empty_quotes if not f.get("is_verified", False))
+        grounded = (
+            json_ok
+            and verdict_correct
+            and unverified_quotes == 0
+            and (expected_doc is None or (source_doc_correct and topical_supported))
+        )
+
+        saved_id = None
+        if db_path is not None:
+            saved_id = audit_db.save_audit_record(
+                regulation_text=case["text"],
+                status=status_actual,
+                reason=parsed.get("reason", ""),
+                findings=verified,
+                recommended_action=parsed.get("recommended_action", ""),
+                regulation_title=case["title"],
+                model_used=resolved_model,
+                embedding_model=embed_name,
+                vector_dim=vec_dim,
+                chunks_retrieved=len(ranked_nodes),
+                execution_time_seconds=total_dt,
+                db_path=db_path,
+            )
+
+        rows.append({
+            "id": case["id"],
+            "category": case["category"],
+            "expected_status": case["expected_status"],
+            "actual_status": status_actual,
+            "verdict_correct": verdict_correct,
+            "json_parsed": json_ok,
+            "done_reason": raw_tel["done_reason"],
+            "expected_doc": expected_doc,
+            "expected_page": expected_page,
+            "cited_docs": cited_docs,
+            "cited_pages": [f.get("page_number") for f in verified],
+            "source_doc_correct": source_doc_correct,
+            "page_correct": page_correct,
+            "topical_supported": topical_supported,
+            "grounded": grounded,
+            "verified_findings_count": ev_sum["verified_count"] + ev_sum["partial_count"],
+            "total_findings_count": ev_sum["total_findings"],
+            "unverified_quotes": unverified_quotes,
+            "evidence_confidence_pct": ev_sum["evidence_confidence_pct"],
+            "prompt_chars": len(prompt_str),
+            "prompt_tokens_tiktoken": count_tokens(prompt_str),
+            "prompt_eval_count": raw_tel["prompt_eval_count"],
+            "eval_count": raw_tel["eval_count"],
+            "context_chunks_kept": ctx_str.count("[Source:"),
+            "context_chunks_total": len(ranked_nodes),
+            "llm_s": raw_tel["llm_s"],
+            "total_s": total_dt,
+            "audit_id": saved_id,
+            "reason": parsed.get("reason", ""),
+        })
+    return rows
+
+
 def run_benchmark(llm_model: Optional[str] = None, max_chars_budget: Optional[int] = None) -> Dict[str, Any]:
     resolved_model = llm_model or ai_studio_code.DEFAULT_LLM_MODEL
     embed_name = compliance_core.DEFAULT_EMBEDDING_MODEL
@@ -557,97 +884,30 @@ def run_benchmark(llm_model: Optional[str] = None, max_chars_budget: Optional[in
 
         # 2. LLM End-to-End Audit Metrics on Real Policies (E01..E10)
         audit_db.init_audit_db(str(db_real))
-        llm_results_real = []
-        for case in LLM_AUDIT_CASES_REAL:
-            t_case0 = time.perf_counter()
-            ranked_nodes, ret_stats = compliance_core.PolicyRetrievalEngine.retrieve_and_rank(
-                idx_real, case["text"], num_chunks_real
-            )
-            ctx_str = compliance_core.PolicyRetrievalEngine.format_attributed_context(
-                ranked_nodes, max_chars=max_chars_budget
-            )
-            prompt_str = compliance_core.COMPLIANCE_PROMPT_TEMPLATE.format(
-                context_str=ctx_str, query_str=case["text"].strip()
-            )
-            raw_tel = _extract_ollama_token_stats(llm, prompt_str)
-            parsed = compliance_core.clean_and_parse_json(raw_tel["text"])
-            verified = compliance_core.verify_finding_evidence(parsed.get("findings", []), ranked_nodes)
-            ev_sum = compliance_core.summarize_evidence_quality(verified)
-            total_dt = round(time.perf_counter() - t_case0, 3)
+        llm_results_real = _evaluate_llm_audit_cases(
+            cases=LLM_AUDIT_CASES_REAL,
+            index=idx_real,
+            total_chunks=num_chunks_real,
+            llm=llm,
+            resolved_model=resolved_model,
+            embed_name=embed_name,
+            vec_dim=vec_dim,
+            max_chars_budget=max_chars_budget,
+            db_path=str(db_real),
+        )
 
-            json_ok = "raw_output" not in parsed and "empty response" not in parsed.get("reason", "").lower()
-            status_actual = parsed.get("status", "INSUFFICIENT_EVIDENCE")
-            verdict_correct = status_actual == case["expected_status"]
-
-            # Citation source doc & topical check
-            expected_doc = case["expected_doc"]
-            cited_docs = [f.get("source_document") for f in verified]
-            source_doc_correct = True if expected_doc is None else (expected_doc in cited_docs)
-
-            ver_flags = [bool(f.get("is_verified", False)) for f in verified]
-            non_empty_quotes = [
-                f for f in verified
-                if str(f.get("exact_quotation") or "").strip().lower() not in ("", "none", "n/a")
-            ]
-            topical_supported = True
-            if expected_doc is not None:
-                if not verified:
-                    topical_supported = False
-                else:
-                    topical_supported = any(_check_topical_support(f, case["topical_terms"]) for f in verified)
-
-            # Groundedness check: correct status AND no false unverified claim AND (no missing-info hallucination)
-            unverified_quotes = sum(1 for f in non_empty_quotes if not f.get("is_verified", False))
-            grounded = (
-                json_ok
-                and verdict_correct
-                and unverified_quotes == 0
-                and (expected_doc is None or (source_doc_correct and topical_supported))
-            )
-
-            saved_id = audit_db.save_audit_record(
-                regulation_text=case["text"],
-                status=status_actual,
-                reason=parsed.get("reason", ""),
-                findings=verified,
-                recommended_action=parsed.get("recommended_action", ""),
-                regulation_title=case["title"],
-                model_used=resolved_model,
-                embedding_model=embed_name,
-                vector_dim=vec_dim,
-                chunks_retrieved=len(ranked_nodes),
-                execution_time_seconds=total_dt,
-                db_path=str(db_real),
-            )
-
-            llm_results_real.append({
-                "id": case["id"],
-                "category": case["category"],
-                "expected_status": case["expected_status"],
-                "actual_status": status_actual,
-                "verdict_correct": verdict_correct,
-                "json_parsed": json_ok,
-                "done_reason": raw_tel["done_reason"],
-                "expected_doc": expected_doc,
-                "cited_docs": cited_docs,
-                "source_doc_correct": source_doc_correct,
-                "topical_supported": topical_supported,
-                "grounded": grounded,
-                "verified_findings_count": ev_sum["verified_count"] + ev_sum["partial_count"],
-                "total_findings_count": ev_sum["total_findings"],
-                "unverified_quotes": unverified_quotes,
-                "evidence_confidence_pct": ev_sum["evidence_confidence_pct"],
-                "prompt_chars": len(prompt_str),
-                "prompt_tokens_tiktoken": count_tokens(prompt_str),
-                "prompt_eval_count": raw_tel["prompt_eval_count"],
-                "eval_count": raw_tel["eval_count"],
-                "context_chunks_kept": ctx_str.count("[Source:"),
-                "context_chunks_total": len(ranked_nodes),
-                "llm_s": raw_tel["llm_s"],
-                "total_s": total_dt,
-                "audit_id": saved_id,
-                "reason": parsed.get("reason", ""),
-            })
+        # 2B. Expanded Real-Corpus Stress Scenarios (S01..S10)
+        expanded_real_rows = _evaluate_llm_audit_cases(
+            cases=EXPANDED_REAL_CASES,
+            index=idx_real,
+            total_chunks=num_chunks_real,
+            llm=llm,
+            resolved_model=resolved_model,
+            embed_name=embed_name,
+            vec_dim=vec_dim,
+            max_chars_budget=max_chars_budget,
+            db_path=None,
+        )
 
         # Deterministic Consistency Test: Re-run 3 distinct cases twice
         consistency_matches = 0
@@ -798,6 +1058,50 @@ def run_benchmark(llm_model: Optional[str] = None, max_chars_budget: Optional[in
 
         client_pdf.close()
 
+        # ------------------------------------------------------------------
+        # TRACK 4B: ISOLATED MULTI-PAGE PDF UPLOAD & CONFLICTING POLICY STRESS
+        # ------------------------------------------------------------------
+        pol_stress = Path(temp_dir) / "policies_stress"
+        qdr_stress = Path(temp_dir) / "qdrant_stress"
+        pol_stress.mkdir(parents=True)
+        qdr_stress.mkdir(parents=True)
+
+        (pol_stress / "POL-CONF-A.txt").write_text(STRESS_CONFLICT_POLICY_TEXT, encoding="utf-8")
+        stress_pdf_path = pol_stress / "POL-STRESS-MULTI.pdf"
+        _build_pdf_from_pages(stress_pdf_path, STRESS_PDF_PAGES, header_prefix="Acme Corp Stress Policy")
+
+        # Validate corrupt PDF check (must report error cleanly and never enter index)
+        corrupt_tmp = Path(temp_dir) / "corrupt.pdf"
+        corrupt_tmp.write_bytes(b"%PDF-1.4\n%%corrupted-binary-payload-no-text")
+        corrupt_extract = compliance_core.extract_text_from_file(str(corrupt_tmp)).strip()
+        valid_pdf_pages = compliance_core._extract_pdf_page_list(str(stress_pdf_path))
+
+        client_stress = qdrant_client.QdrantClient(path=str(qdr_stress))
+        num_chunks_stress, files_stress = compliance_core.PolicyRetrievalEngine.ingest_policies(
+            policies_dir=str(pol_stress),
+            qdrant_client_inst=client_stress,
+            collection_name="eval_stress",
+            embed_model=embed_model,
+            embed_model_name=embed_name,
+            vec_dim=vec_dim or 384,
+            qdrant_db_path=str(qdr_stress),
+        )
+        idx_stress = VectorStoreIndex.from_vector_store(
+            QdrantVectorStore(client=client_stress, collection_name="eval_stress")
+        )
+        stress_rows = _evaluate_llm_audit_cases(
+            cases=EXPANDED_STRESS_CASES,
+            index=idx_stress,
+            total_chunks=num_chunks_stress,
+            llm=llm,
+            resolved_model=resolved_model,
+            embed_name=embed_name,
+            vec_dim=vec_dim,
+            max_chars_budget=max_chars_budget,
+            db_path=None,
+        )
+        client_stress.close()
+
     finally:
         shutil.rmtree(temp_dir, ignore_errors=True)
 
@@ -823,6 +1127,25 @@ def run_benchmark(llm_model: Optional[str] = None, max_chars_budget: Optional[in
     prompt_tok_vals = [r["prompt_eval_count"] for r in llm_results_real if r["prompt_eval_count"] is not None]
     eval_tok_vals = [r["eval_count"] for r in llm_results_real if r["eval_count"] is not None]
 
+    # Expanded combined aggregation across E01..E10 + S01..S10 + U01..U05 (25 structured LLM cases)
+    all_expanded_rows = llm_results_real + expanded_real_rows + stress_rows
+    exp_n = len(all_expanded_rows)
+    exp_verdict_acc = sum(1 for r in all_expanded_rows if r["verdict_correct"]) / exp_n
+    exp_grounded = sum(1 for r in all_expanded_rows if r["grounded"]) / exp_n
+    exp_json_ok = sum(1 for r in all_expanded_rows if r["json_parsed"]) / exp_n
+    exp_doc_cases = [r for r in all_expanded_rows if r["expected_doc"] is not None]
+    exp_src_acc = sum(1 for r in exp_doc_cases if r["source_doc_correct"]) / len(exp_doc_cases)
+    exp_top_acc = sum(1 for r in exp_doc_cases if r["topical_supported"]) / len(exp_doc_cases)
+    exp_page_cases = [r for r in all_expanded_rows if r["expected_page"] is not None]
+    exp_page_acc = (
+        sum(1 for r in exp_page_cases if r["page_correct"]) / len(exp_page_cases)
+        if exp_page_cases else 1.0
+    )
+    exp_lat = [r["total_s"] for r in all_expanded_rows]
+    exp_ptoks = [r["prompt_eval_count"] for r in all_expanded_rows if r["prompt_eval_count"] is not None]
+    exp_ctoks = [r["eval_count"] for r in all_expanded_rows if r["eval_count"] is not None]
+    multiclass_stats = _compute_multiclass_metrics(all_expanded_rows)
+
     # Check Policy-Version Clause Comparison Capability
     has_clause_diff = hasattr(compliance_core, "compare_policy_versions")
 
@@ -839,6 +1162,7 @@ def run_benchmark(llm_model: Optional[str] = None, max_chars_budget: Optional[in
             "ollama_max_tokens": compliance_core.OLLAMA_MAX_TOKENS,
             "corpus_real_chunks": num_chunks_real,
             "corpus_pdf_expanded_chunks": num_chunks_pdf,
+            "corpus_stress_chunks": num_chunks_stress,
         },
         "rag_real_corpus": rag_real,
         "rag_expanded_with_pdf": rag_pdf,
@@ -856,6 +1180,30 @@ def run_benchmark(llm_model: Optional[str] = None, max_chars_budget: Optional[in
             "pdf_structured_page_meta_pct": round(page_struct_acc * 100, 1),
             "pdf_finding_page_accuracy_pct": round(page_finding_acc * 100, 1),
             "pdf_cases": pdf_eval_rows,
+        },
+        "expanded_validation": {
+            "total_cases": exp_n,
+            "verdict_accuracy_pct": round(exp_verdict_acc * 100, 1),
+            "groundedness_pct": round(exp_grounded * 100, 1),
+            "json_parse_success_pct": round(exp_json_ok * 100, 1),
+            "source_doc_accuracy_pct": round(exp_src_acc * 100, 1),
+            "topical_support_accuracy_pct": round(exp_top_acc * 100, 1),
+            "pdf_stress_page_accuracy_pct": round(exp_page_acc * 100, 1),
+            "multiclass_classification": multiclass_stats,
+            "stress_pdf_upload_checks": {
+                "valid_pdf_pages_extracted": len(valid_pdf_pages),
+                "corrupt_pdf_rejected_cleanly": corrupt_extract.startswith("[") ,
+                "stress_indexed_chunks": num_chunks_stress,
+                "stress_indexed_files": files_stress,
+            },
+            "mean_audit_latency_s": round(statistics.mean(exp_lat), 3),
+            "median_audit_latency_s": round(statistics.median(exp_lat), 3),
+            "max_audit_latency_s": round(max(exp_lat), 3),
+            "mean_llm_prompt_tokens": round(statistics.mean(exp_ptoks), 1) if exp_ptoks else None,
+            "mean_llm_completion_tokens": round(statistics.mean(exp_ctoks), 1) if exp_ctoks else None,
+            "total_llm_tokens_expanded_25_cases": sum(exp_ptoks) + sum(exp_ctoks),
+            "expanded_real_cases": expanded_real_rows,
+            "expanded_stress_cases": stress_rows,
         },
         "drift_detection": {
             "statutory_drift": {
@@ -915,6 +1263,8 @@ def main():
     print("LLM Accuracy:", json.dumps({k: report["llm_accuracy"][k] for k in ("verdict_accuracy_pct", "groundedness_pct", "json_parse_success_pct", "deterministic_consistency_pct")}))
     print("Citations & Pages:", json.dumps({k: report["citations_and_pages"][k] for k in ("source_doc_accuracy_pct", "topical_support_accuracy_pct", "pdf_structured_page_meta_pct", "pdf_finding_page_accuracy_pct")}))
     print("Drift Statutory:", json.dumps({k: report["drift_detection"]["statutory_drift"][k] for k in ("tp", "fp", "fn", "tn", "precision_pct", "recall_pct", "f1_pct")}))
+    print("Expanded Validation (25 cases):", json.dumps({k: report["expanded_validation"][k] for k in ("total_cases", "verdict_accuracy_pct", "groundedness_pct", "json_parse_success_pct", "source_doc_accuracy_pct", "topical_support_accuracy_pct", "pdf_stress_page_accuracy_pct", "mean_audit_latency_s", "mean_llm_prompt_tokens", "mean_llm_completion_tokens", "total_llm_tokens_expanded_25_cases")}))
+    print("Expanded Classification P/R/F1:", json.dumps(report["expanded_validation"]["multiclass_classification"]))
     print("Perf & Tokens:", json.dumps(report["performance_and_tokens"]))
     print("Memory:", json.dumps(report["memory_mb"]))
     print("Saved full report to:", out_path)

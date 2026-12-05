@@ -75,34 +75,158 @@ STOPWORDS = frozenset({
 
 # --- Unified Canonical Prompt Template ---
 COMPLIANCE_PROMPT_TEMPLATE_STR = (
-    "Compare the REGULATION below against the INTERNAL POLICY CONTEXT and return a JSON compliance verdict. "
-    "Use ONLY evidence present in the context and cite the exact [Source: filename] (and Page number when present) shown in each chunk header. "
-    "If the context does not address the regulatory topic, return INSUFFICIENT_EVIDENCE. "
-    "Output raw JSON only — no markdown fences, no prose, no thinking tags.\n\n"
+    "Compare the REGULATION below against the INTERNAL POLICY CONTEXT and return a JSON compliance verdict.\n"
+    "Rules:\n"
+    "1. Evidence & Citations: Use ONLY evidence present in INTERNAL POLICY CONTEXT and cite exact [Source: filename] "
+    "(and Page number when present) from each chunk header. Do not invent policy text.\n"
+    "2. Numerical, Temporal & Unit Comparisons:\n"
+    "   - Normalize equivalent units before comparing (1 year = 12 months = 365 days; 1 day = 24 hours; 1 hour = 60 minutes).\n"
+    "   - Recurring intervals, timeouts, deadlines, and RTO/SLA limits ('within X', 'no more than X', 'at least every X'): "
+    "a SHORTER interval or smaller delay means faster or more frequent enforcement and IS COMPLIANT; "
+    "a LONGER interval or delay violates the limit and IS NON_COMPLIANT.\n"
+    "   - Minimum retention durations and security strength thresholds ('retained at least X', 'minimum X', 'or stronger'): "
+    "a LONGER retention or STRONGER cipher (e.g., AES-256 over AES-128) IS COMPLIANT; "
+    "a SHORTER retention or weaker cipher IS NON_COMPLIANT.\n"
+    "   - Never mark a stricter internal policy (more frequent rotation/backups, shorter timeout/SLA, longer retention minimum, stronger cipher) as NON_COMPLIANT.\n"
+    "3. Verdict Selection & Consolidation:\n"
+    "   - INSUFFICIENT_EVIDENCE: If INTERNAL POLICY CONTEXT contains NO policy clause governing the specific subject or regulated workflow (do NOT treat unrelated internal clauses as gaps or compliance violations for an unaddressed external domain), set \"findings\": [] and return INSUFFICIENT_EVIDENCE.\n"
+    "   - COMPLIANT: Relevant clauses govern the regulation and satisfy every provision with NO contradicting clauses or disqualifying exceptions.\n"
+    "   - NON_COMPLIANT: Relevant clauses govern the topic AND if ANY mandatory provision or clause contradicts, falls short of, violates a threshold/limit, omits part of an addressed rule, or creates an unpermitted exception, overall \"status\" MUST be NON_COMPLIANT.\n"
+    "4. Output raw JSON ONLY matching this exact key order (if applicable clauses exist, evaluate findings and reason BEFORE choosing status; if unaddressed, set \"findings\": [] and choose INSUFFICIENT_EVIDENCE) — "
+    "no markdown fences, no prose, no thinking tags.\n\n"
     "INTERNAL POLICY CONTEXT:\n"
     "---------------------\n"
     "{context_str}\n"
     "---------------------\n\n"
     "REGULATION:\n"
     "{query_str}\n\n"
-    "JSON schema (required keys):\n"
+    "JSON schema (required keys in order):\n"
     "{\n"
-    '  "status": "NON_COMPLIANT" | "COMPLIANT" | "INSUFFICIENT_EVIDENCE",\n'
-    '  "reason": "<concise executive summary (max 2 sentences)>",\n'
     '  "findings": [{\n'
     '    "source_document": "<exact filename from [Source: ...] header>",\n'
     '    "page_number": null,\n'
     '    "exact_quotation": "<verbatim quotation from context or None>",\n'
     '    "regulatory_provision": "<specific provision evaluated>",\n'
-    '    "discrepancy": "<concise compliance explanation>",\n'
+    '    "discrepancy": "<concrete policy value vs required value and pass or fail outcome>",\n'
     '    "recommended_action": "<actionable remediation or None>",\n'
     '    "confidence_assessment": "<High | Medium | Low with brief justification>"\n'
     '  }],\n'
-    '  "recommended_action": "<overall remediation>",\n'
+    '  "reason": "<concise executive summary stating exact policy vs regulation comparison (max 2 sentences)>",\n'
+    '  "recommended_action": "<overall remediation or None>",\n'
+    '  "status": "NON_COMPLIANT" | "COMPLIANT" | "INSUFFICIENT_EVIDENCE",\n'
     '  "limitations": "Automated screening; requires legal counsel review."\n'
     "}\n"
 )
 COMPLIANCE_PROMPT_TEMPLATE = PromptTemplate(COMPLIANCE_PROMPT_TEMPLATE_STR)
+
+_DURATION_PATTERN = re.compile(
+    r"\b(every\s+)?(\d+(?:\.\d+)?)\s*(minutes?|mins?|hours?|hrs?|days?|weeks?|months?|years?|yrs?)\b",
+    re.IGNORECASE,
+)
+_AT_LEAST_EVERY_PATTERN = re.compile(
+    r"\bat\s+least\s+every\s+(\d+(?:\.\d+)?)\s*(minutes?|mins?|hours?|hrs?|days?|weeks?|months?|years?|yrs?)\b",
+    re.IGNORECASE,
+)
+
+
+def _norm_time_unit(raw_unit: str) -> str:
+    u = raw_unit.lower().rstrip("s")
+    if u in ("min", "minute"):
+        return "minute"
+    if u in ("hr", "hour"):
+        return "hour"
+    if u == "yr":
+        return "year"
+    return u
+
+
+def build_temporal_normalization_note(query_str: str, context_str: str) -> str:
+    """Emit concise unit-bridge & cadence notes only for matching-topic clauses with differing time units."""
+    q_txt = query_str or ""
+    c_txt = context_str or ""
+    reg_matches = list(_DURATION_PATTERN.finditer(q_txt))
+    if not reg_matches or not _DURATION_PATTERN.search(c_txt):
+        return ""
+
+    def _stem_terms(txt: str) -> set:
+        raw = re.findall(r"[a-z0-9]{3,}", txt.lower())
+        out = set()
+        for w in raw:
+            if w in STOPWORDS or w.isdigit():
+                continue
+            out.add(w[:-1] if len(w) > 4 and w.endswith("s") else w)
+        return out
+
+    q_terms = _stem_terms(q_txt)
+    reg_units = {_norm_time_unit(m.group(3)) for m in reg_matches}
+
+    # Find durations inside policy sentences topically overlapping the regulation query (never leak unrelated chunks)
+    relevant_ctx_matches = []
+    for sent in re.split(r"(?<=[.!?])\s+|\n+", c_txt):
+        if not sent or not _DURATION_PATTERN.search(sent):
+            continue
+        if len(q_terms & _stem_terms(sent)) >= 1:
+            relevant_ctx_matches.extend(_DURATION_PATTERN.finditer(sent))
+
+    bridges: List[str] = []
+    seen = set()
+
+    # Convert matching-clause durations into any differing regulation unit (e.g., 14 days -> 336 hours)
+    for cm in relevant_ctx_matches:
+        c_val = float(cm.group(2))
+        c_unit = _norm_time_unit(cm.group(3))
+        if c_unit in reg_units or (c_val, c_unit) in seen:
+            continue
+        seen.add((c_val, c_unit))
+        if c_unit == "day" and "hour" in reg_units:
+            bridges.append(f"policy {c_val:g} day{'s' if c_val != 1 else ''} = {round(c_val * 24.0, 1):g} hours")
+        elif c_unit == "hour" and "day" in reg_units and c_val >= 24:
+            days_eq = round(c_val / 24.0, 2)
+            bridges.append(f"policy {c_val:g} hours = {days_eq:g} day{'s' if days_eq != 1 else ''}")
+        elif c_unit == "year" and "month" in reg_units:
+            bridges.append(f"policy {c_val:g} year{'s' if c_val != 1 else ''} = {round(c_val * 12.0, 1):g} months")
+        elif c_unit == "month" and "year" in reg_units and c_val >= 12:
+            yrs_eq = round(c_val / 12.0, 2)
+            bridges.append(f"policy {c_val:g} months = {yrs_eq:g} year{'s' if yrs_eq != 1 else ''}")
+        elif c_unit == "minute" and "hour" in reg_units and c_val >= 60:
+            hrs_eq = round(c_val / 60.0, 2)
+            bridges.append(f"policy {c_val:g} minutes = {hrs_eq:g} hours")
+        if len(bridges) >= 3:
+            break
+
+    for rm in reg_matches:
+        r_val = float(rm.group(2))
+        r_unit = _norm_time_unit(rm.group(3))
+        if r_unit == "hour" and r_val >= 24 and "day" in {_norm_time_unit(m.group(3)) for m in relevant_ctx_matches} - reg_units:
+            days_eq = round(r_val / 24.0, 2)
+            bridges.append(f"regulation {r_val:g} hours = {days_eq:g} day{'s' if days_eq != 1 else ''}")
+
+    cadence_notes: List[str] = []
+    for cm in _AT_LEAST_EVERY_PATTERN.finditer(q_txt):
+        c_val = float(cm.group(1))
+        c_unit = cm.group(2)
+        cadence_notes.append(
+            f"'at least every {c_val:g} {c_unit}' is a maximum interval (intervals <= {c_val:g} {c_unit} are more frequent and COMPLIANT; > {c_val:g} {c_unit} are less frequent and NON_COMPLIANT)"
+        )
+        break
+
+    parts: List[str] = []
+    if bridges:
+        parts.append(f"Unit Equivalence: {'; '.join(bridges)}.")
+    if cadence_notes:
+        parts.append(f"Cadence Rule: {cadence_notes[0]}.")
+    return " ".join(parts)
+
+
+def format_compliance_prompt(context_str: str, query_str: str) -> str:
+    """Format the canonical compliance prompt with deterministic unit-equivalence annotations."""
+    clean_query = (query_str or "").strip()
+    unit_note = build_temporal_normalization_note(clean_query, context_str or "")
+    enriched_query = f"{clean_query}\n\n{unit_note}" if unit_note else clean_query
+    return COMPLIANCE_PROMPT_TEMPLATE.format(
+        context_str=context_str,
+        query_str=enriched_query,
+    )
 
 
 # --- Unified Regulatory Benchmarks Registry ---
@@ -892,7 +1016,212 @@ def clean_and_parse_json(text_response: str) -> dict:
     data.setdefault("reason", "Compliance audit analysis complete.")
     data.setdefault("recommended_action", "None")
     data.setdefault("limitations", "Automated compliance screening; requires legal counsel verification.")
-    return data
+    return consolidate_compliance_verdict(data)
+
+
+_VERDICT_UNIT_SECS = {
+    "minute": 60.0,
+    "hour": 3600.0,
+    "day": 86400.0,
+    "week": 604800.0,
+    "month": 2628000.0,
+    "year": 31536000.0,
+}
+
+_NON_COMPLIANT_DISC_RE = re.compile(
+    r"\b("
+    r"non[-_\s]?compliant|violat(?:e|es|ed|ing|ion)|contradict(?:s|ed|ing|ion)?|"
+    r"prohibit(?:ed|s)?|impermissible|falls?\s+short|fails?\s+to\s+(?:meet|comply|satisfy|enforce)|"
+    r"does\s+not\s+(?:meet|comply|satisfy|permit|allow)|"
+    r"only\s+applies\s+to|exempt\s+from|unencrypted|inadequate|below\s+(?:the\s+)?minimum"
+    r")\b",
+    re.IGNORECASE,
+)
+_INSUFFICIENT_DISC_RE = re.compile(
+    r"\b("
+    r"insufficient(?:\s+evidence)?|does\s+not\s+address|not\s+addressed|"
+    r"no\s+(?:policy\s+)?(?:provision|clause|mention|data|details|information)|"
+    r"not\s+(?:mentioned|covered|specified|present)|unrelated\s+to"
+    r")\b",
+    re.IGNORECASE,
+)
+_COMPLIANT_DISC_RE = re.compile(
+    r"\b(meets?\s+(?:or\s+exceeds\s+)?(?:the\s+)?requirement|complies|compliant|satisfies|"
+    r"aligned\s+with|more\s+frequent\s+than|stronger\s+than|no\s+(?:discrepancy|violation))\b",
+    re.IGNORECASE,
+)
+_MIN_FLOOR_PROV_RE = re.compile(
+    r"\b(?:retained|archived|stored|kept|preserved|advance\s+notice)?\s*"
+    r"(?:for\s+)?(?:at\s+least|a\s+minimum\s+of|minimum)\s+(?!every\b)(\d+(?:\.\d+)?)\s+"
+    r"(minutes?|mins?|hours?|hrs?|days?|weeks?|months?|years?|yrs?)\b",
+    re.IGNORECASE,
+)
+_MAX_CEILING_PROV_RE = re.compile(
+    r"\b(?:within|no\s+more\s+than|at\s+most|not\s+exceed(?:ing)?|maximum(?:\s+of)?|at\s+least\s+every)\s+"
+    r"(\d+(?:\.\d+)?)\s+(minutes?|mins?|hours?|hrs?|days?|weeks?|months?|years?|yrs?)\b",
+    re.IGNORECASE,
+)
+
+
+def _normalize_verdict_label(raw_status: Any) -> Optional[str]:
+    """Normalize arbitrary verdict text into canonical 3-way status enum or None."""
+    if raw_status is None:
+        return None
+    s = str(raw_status).strip().upper()
+    if not s:
+        return None
+    if "NON_COMPLIANT" in s or "NON-COMPLIANT" in s or "NON COMPLIANT" in s:
+        return "NON_COMPLIANT"
+    if "INSUFFICIENT" in s:
+        return "INSUFFICIENT_EVIDENCE"
+    if "COMPLIANT" in s:
+        return "COMPLIANT"
+    return None
+
+
+def _detect_quantitative_finding_violation(finding: dict) -> Optional[str]:
+    """Check 1-to-1 scalar duration bounds & AES cipher strength between quote and regulatory provision."""
+    quote = str(finding.get("exact_quotation") or "").strip()
+    prov = str(finding.get("regulatory_provision") or "").strip()
+    if not quote or quote.lower() in ("none", "n/a") or not prov:
+        return None
+
+    # Check AES strength explicitly (e.g., policy AES-128 vs regulation AES-256)
+    p_aes = re.findall(r"\baes[-\s]*(128|192|256)\b", quote, re.I)
+    r_aes = re.findall(r"\baes[-\s]*(128|192|256)\b", prov, re.I)
+    if len(p_aes) == 1 and len(r_aes) == 1 and int(p_aes[0]) < int(r_aes[0]):
+        return "NON_COMPLIANT"
+
+    # Guard: run time-bound checks strictly on unambiguous 1-duration-to-1-duration findings
+    q_durs = list(_DURATION_PATTERN.finditer(quote))
+    r_durs = list(_DURATION_PATTERN.finditer(prov))
+    if len(q_durs) != 1 or len(r_durs) != 1:
+        return None
+
+    q_val = float(q_durs[0].group(2))
+    q_unit = _norm_time_unit(q_durs[0].group(3))
+    r_val = float(r_durs[0].group(2))
+    r_unit = _norm_time_unit(r_durs[0].group(3))
+    q_secs = q_val * _VERDICT_UNIT_SECS[q_unit]
+    r_secs = r_val * _VERDICT_UNIT_SECS[r_unit]
+
+    has_min_floor = bool(_MIN_FLOOR_PROV_RE.search(prov))
+    has_max_ceil = bool(_MAX_CEILING_PROV_RE.search(prov))
+    if has_min_floor and not has_max_ceil:
+        # Retention/notice minimum: smaller policy duration than required violates floor
+        if q_secs < r_secs:
+            return "NON_COMPLIANT"
+    elif has_max_ceil and not has_min_floor:
+        # Avoid ambiguous equal-integer day vs business day flags
+        if q_secs > r_secs and not (q_val == r_val and q_unit == r_unit):
+            return "NON_COMPLIANT"
+    return None
+
+
+def classify_finding_status(finding: dict, fallback_status: Optional[str] = None) -> str:
+    """Classify one finding deterministically into COMPLIANT, NON_COMPLIANT, or INSUFFICIENT_EVIDENCE."""
+    if not isinstance(finding, dict):
+        return _normalize_verdict_label(fallback_status) or "INSUFFICIENT_EVIDENCE"
+
+    explicit = _normalize_verdict_label(finding.get("clause_status") or finding.get("status"))
+    quote = str(finding.get("exact_quotation") or "").strip()
+    has_quote = bool(quote and quote.lower() not in ("none", "n/a"))
+    disc = str(finding.get("discrepancy") or "")
+    disc_low = disc.lower()
+
+    # 1. Objective quantitative breach in cited policy vs regulatory provision cannot be masked as COMPLIANT
+    if _detect_quantitative_finding_violation(finding) == "NON_COMPLIANT":
+        return "NON_COMPLIANT"
+
+    # 2. Genuine topic-absence / insufficient-evidence finding with no cited policy quote
+    if explicit == "INSUFFICIENT_EVIDENCE":
+        return "INSUFFICIENT_EVIDENCE"
+    if not has_quote and _INSUFFICIENT_DISC_RE.search(disc_low) and not _NON_COMPLIANT_DISC_RE.search(disc_low):
+        return "INSUFFICIENT_EVIDENCE"
+
+    # 3. Explicit per-clause non-compliance or textual breach analysis
+    if explicit == "NON_COMPLIANT":
+        return "NON_COMPLIANT"
+    if _NON_COMPLIANT_DISC_RE.search(disc_low) and not re.search(r"\bno\s+(?:violation|discrepancy|conflict)\b", disc_low):
+        return "NON_COMPLIANT"
+
+    # 4. If no explicit clause_status and discrepancy flags missing topic (without overriding a cited NON_COMPLIANT omission)
+    fb = _normalize_verdict_label(fallback_status)
+    if explicit is None and _INSUFFICIENT_DISC_RE.search(disc_low) and not _COMPLIANT_DISC_RE.search(disc_low):
+        if not has_quote or fb != "NON_COMPLIANT":
+            return "INSUFFICIENT_EVIDENCE"
+
+    if explicit == "COMPLIANT":
+        return "COMPLIANT"
+    if _COMPLIANT_DISC_RE.search(disc_low):
+        return "COMPLIANT"
+
+    return fb or "INSUFFICIENT_EVIDENCE"
+
+
+def consolidate_compliance_verdict(structured_res: dict) -> dict:
+    """Consolidate per-finding verdicts into a conservative, audit-grade overall compliance status.
+
+    Precedence across evaluated findings:
+      1. Any NON_COMPLIANT finding -> NON_COMPLIANT (cannot be overridden by compliant findings)
+      2. Else any INSUFFICIENT_EVIDENCE finding -> INSUFFICIENT_EVIDENCE
+      3. Else if all findings are COMPLIANT -> preserve COMPLIANT (never force COMPLIANT if raw
+         reasoning/status explicitly failed and omitted a finding unless consolidated findings override)
+    """
+    if not isinstance(structured_res, dict):
+        return structured_res
+
+    raw_status = _normalize_verdict_label(structured_res.get("status")) or "INSUFFICIENT_EVIDENCE"
+    findings = structured_res.get("findings")
+    if not isinstance(findings, list):
+        findings = []
+        structured_res["findings"] = findings
+
+    if not findings:
+        structured_res["status"] = raw_status
+        structured_res["verdict_consolidation"] = {
+            "raw_llm_status": raw_status,
+            "consolidated_status": raw_status,
+            "finding_counts": {"COMPLIANT": 0, "NON_COMPLIANT": 0, "INSUFFICIENT_EVIDENCE": 0},
+            "overridden": False,
+        }
+        return structured_res
+
+    counts = {"COMPLIANT": 0, "NON_COMPLIANT": 0, "INSUFFICIENT_EVIDENCE": 0}
+    for f in findings:
+        cls = classify_finding_status(f, fallback_status=raw_status)
+        if isinstance(f, dict):
+            f["clause_status"] = cls
+        counts[cls] = counts.get(cls, 0) + 1
+
+    reason_low = str(structured_res.get("reason") or "").lower()
+    reason_has_breach = bool(
+        _NON_COMPLIANT_DISC_RE.search(reason_low)
+        and not re.search(r"\bno\s+(?:violation|discrepancy|conflict|non[-_\s]?compliance)\b", reason_low)
+    )
+
+    if counts["NON_COMPLIANT"] > 0:
+        final_status = "NON_COMPLIANT"
+    elif counts["INSUFFICIENT_EVIDENCE"] > 0:
+        final_status = "INSUFFICIENT_EVIDENCE"
+    elif reason_has_breach and counts["COMPLIANT"] > 0:
+        final_status = "NON_COMPLIANT"
+    else:
+        # All findings classified COMPLIANT; honor raw status unless explicit findings confirm all compliant
+        has_explicit_clauses = any(
+            isinstance(f, dict) and _normalize_verdict_label(f.get("clause_status")) == "COMPLIANT"
+            for f in findings
+        )
+        final_status = "COMPLIANT" if (has_explicit_clauses and raw_status == "COMPLIANT") else raw_status
+
+    structured_res["status"] = final_status
+    structured_res["verdict_consolidation"] = {
+        "raw_llm_status": raw_status,
+        "consolidated_status": final_status,
+        "finding_counts": counts,
+        "overridden": final_status != raw_status,
+    }
+    return structured_res
 
 
 def _normalize_for_match(text: str) -> str:
@@ -1248,9 +1577,9 @@ class ComplianceAuditEngine:
 
         # 2. Deterministic Local LLM Compliance Reasoning
         t_llm_start = time.perf_counter()
-        prompt_str = COMPLIANCE_PROMPT_TEMPLATE.format(
+        prompt_str = format_compliance_prompt(
             context_str=attributed_context,
-            query_str=regulation_text.strip(),
+            query_str=regulation_text,
         )
         llm_resp = llm.complete(prompt_str)
         raw_text = getattr(llm_resp, "text", str(llm_resp))
