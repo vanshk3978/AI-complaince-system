@@ -13,6 +13,7 @@ Consolidates:
 import os
 import re
 import json
+import math
 import time
 import shutil
 import urllib.request
@@ -61,6 +62,9 @@ STOPWORDS = frozenset({
     "upon", "within", "under", "about", "such", "their", "they", "them", "have",
     "has", "had", "been", "being", "also", "other", "than", "then", "more", "most",
     "only", "each", "both", "which", "when", "where", "while", "who", "whom",
+    "be", "in", "is", "of", "or", "to", "by", "as", "an", "at", "on", "it",
+    "if", "do", "so", "up", "nor", "via", "per", "its", "our", "you", "your",
+    "require", "requires", "required", "requirement", "requirements",
     "policy", "policies", "regulation", "section", "article", "control", "company",
 })
 
@@ -547,10 +551,15 @@ def safe_reset_collection(
 
 # --- Intelligent Policy Retrieval Engine ---
 
+def _extract_keyword_sequence(text: str) -> List[str]:
+    """Extract ordered normalized alphanumeric & numeric tokens excluding stopwords."""
+    tokens = re.findall(r"[a-z0-9]{2,}", text.lower())
+    return [t for t in tokens if t not in STOPWORDS]
+
+
 def _extract_keywords(text: str) -> set[str]:
     """Extract normalized alphanumeric & numeric tokens excluding legal/English stopwords."""
-    tokens = re.findall(r"[a-z0-9]{2,}", text.lower())
-    return {t for t in tokens if t not in STOPWORDS}
+    return set(_extract_keyword_sequence(text))
 
 
 class PolicyRetrievalEngine:
@@ -671,17 +680,39 @@ class PolicyRetrievalEngine:
         retriever = index.as_retriever(similarity_top_k=effective_k)
         raw_nodes = retriever.retrieve(query_text)
 
-        query_terms = _extract_keywords(query_text)
+        query_seq = _extract_keyword_sequence(query_text)
+        query_terms = set(query_seq)
+        query_bigrams = {(query_seq[i], query_seq[i + 1]) for i in range(len(query_seq) - 1)}
+
+        # Pre-compute chunk tokens and corpus document frequencies for IDF weighting
+        node_payloads = []
+        df_counts: Dict[str, int] = {}
+        for node_with_score in raw_nodes:
+            content = node_with_score.get_content() if hasattr(node_with_score, "get_content") else str(node_with_score)
+            seq = _extract_keyword_sequence(content)
+            terms = set(seq)
+            bigrams = {(seq[i], seq[i + 1]) for i in range(len(seq) - 1)}
+            for t in terms:
+                df_counts[t] = df_counts.get(t, 0) + 1
+            node_payloads.append((node_with_score, terms, bigrams))
+
+        num_docs = max(len(raw_nodes), 1)
+        term_weights = {
+            t: (math.log((num_docs + 1.0) / (df_counts.get(t, 0) + 1.0)) + 1.0) * (1.25 if any(c.isdigit() for c in t) else 1.0)
+            for t in query_terms
+        }
+        total_q_weight = sum(term_weights.values()) or 1.0
+
         ranked_entries = []
         unique_docs = set()
 
-        for node_with_score in raw_nodes:
-            content = node_with_score.get_content() if hasattr(node_with_score, "get_content") else str(node_with_score)
+        for node_with_score, chunk_terms, chunk_bigrams in node_payloads:
             sem_score = float(getattr(node_with_score, "score", 0.0) or 0.0)
-            chunk_terms = _extract_keywords(content)
-            matched = sorted(query_terms.intersection(chunk_terms))
-            lex_score = (len(matched) / max(len(query_terms), 1)) if query_terms else 0.0
-            hybrid_score = (0.75 * sem_score) + (0.25 * min(lex_score * 2.0, 1.0))
+            matched = sorted(query_terms.intersection(chunk_terms), key=lambda t: term_weights.get(t, 1.0), reverse=True)
+            lex_idf = (sum(term_weights.get(t, 1.0) for t in matched) / total_q_weight) if query_terms else 0.0
+            bigram_ratio = (len(query_bigrams.intersection(chunk_bigrams)) / len(query_bigrams)) if query_bigrams else 0.0
+            lex_combined = min((0.8 * min(lex_idf * 1.85, 1.0)) + (0.2 * min(bigram_ratio * 2.5, 1.0)), 1.0)
+            hybrid_score = (0.72 * sem_score) + (0.28 * lex_combined)
 
             inner = getattr(node_with_score, "node", node_with_score)
             meta = getattr(inner, "metadata", None)
