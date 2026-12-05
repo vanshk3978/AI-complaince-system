@@ -562,6 +562,12 @@ def _extract_keywords(text: str) -> set[str]:
     return set(_extract_keyword_sequence(text))
 
 
+def _compact_decorative_dividers(text: str) -> str:
+    """Strip standalone decorative border lines (e.g., Unicode/ASCII dividers) without altering policy content."""
+    cleaned = re.sub(r"(?m)^[ \t]*[─═━\-_=]{6,}[ \t]*\r?\n?", "", str(text or ""))
+    return re.sub(r"\n{3,}", "\n\n", cleaned).strip()
+
+
 class PolicyRetrievalEngine:
     """Full-corpus semantic retrieval combined with lexical compliance term boosting.
 
@@ -601,6 +607,9 @@ class PolicyRetrievalEngine:
         if llm_model_inst is not None:
             Settings.llm = llm_model_inst
 
+        _excl_embed = ["file_path", "source_type", "page_label"]
+        _excl_llm = ["file_path", "file_name", "page_number", "page_label", "source_type", "_hybrid_score", "_matched_terms"]
+
         documents: List[Document] = []
         skipped_errors: List[str] = []
         for fname in valid_files:
@@ -618,7 +627,7 @@ class PolicyRetrievalEngine:
                 for pg_num, pg_text in page_tuples:
                     documents.append(
                         Document(
-                            text=pg_text,
+                            text=_compact_decorative_dividers(pg_text),
                             metadata={
                                 "file_name": fname,
                                 "file_path": abs_fp,
@@ -626,10 +635,12 @@ class PolicyRetrievalEngine:
                                 "page_label": str(pg_num),
                                 "source_type": "pdf",
                             },
+                            excluded_embed_metadata_keys=_excl_embed,
+                            excluded_llm_metadata_keys=_excl_llm,
                         )
                     )
             else:
-                extracted = extract_text_from_file(fp).strip()
+                extracted = _compact_decorative_dividers(extract_text_from_file(fp))
                 if (
                     not extracted
                     or extracted.startswith("[No readable text found")
@@ -638,7 +649,14 @@ class PolicyRetrievalEngine:
                 ):
                     skipped_errors.append(f"{fname}: {extracted or 'Empty text'}")
                     continue
-                documents.append(Document(text=extracted, metadata={"file_name": fname, "file_path": abs_fp}))
+                documents.append(
+                    Document(
+                        text=extracted,
+                        metadata={"file_name": fname, "file_path": abs_fp},
+                        excluded_embed_metadata_keys=_excl_embed,
+                        excluded_llm_metadata_keys=_excl_llm,
+                    )
+                )
 
         if not documents:
             detail = "; ".join(skipped_errors) if skipped_errors else "No extractable text found in policy documents."
@@ -654,7 +672,7 @@ class PolicyRetrievalEngine:
         VectorStoreIndex(
             nodes=nodes,
             storage_context=storage_context,
-            show_progress=True,
+            show_progress=False,
         )
 
         save_index_metadata(
@@ -760,7 +778,9 @@ class PolicyRetrievalEngine:
             doc_name = meta.get("file_name", f"Policy_Chunk_{idx + 1}")
             page_num = meta.get("page_number") or meta.get("page_label")
             header = f"[Source: {doc_name} | Page {page_num}]" if page_num else f"[Source: {doc_name}]"
-            content = n.get_content().strip() if hasattr(n, "get_content") else str(n).strip()
+            content = _compact_decorative_dividers(
+                n.get_content() if hasattr(n, "get_content") else str(n)
+            )
             block = f"{header}\n{content}"
             if used_chars + len(block) > max_chars and sections:
                 break

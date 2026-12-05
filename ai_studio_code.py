@@ -210,7 +210,6 @@ def run_ingestion(embedding_model_name: str, llm_model_name: str, base_url: str)
     if err or embed_model is None:
         raise ValueError(f"Embedding model initialization failed: {err}")
 
-    llm = get_ollama_llm(llm_model_name, base_url)
     return PolicyRetrievalEngine.ingest_policies(
         policies_dir=POLICIES_DIR,
         qdrant_client_inst=get_qdrant_client(),
@@ -218,7 +217,7 @@ def run_ingestion(embedding_model_name: str, llm_model_name: str, base_url: str)
         embed_model=embed_model,
         embed_model_name=embedding_model_name,
         vec_dim=vec_dim or 384,
-        llm_model_inst=llm,
+        llm_model_inst=None,
         qdrant_db_path=QDRANT_DB_PATH,
         metadata_file=INDEX_METADATA_FILE,
     )
@@ -581,6 +580,76 @@ def check_and_render_readiness(
     return True
 
 
+@st.cache_data(ttl=120, max_entries=64, show_spinner=False)
+def _cached_generate_report(
+    export_format: str,
+    scope: str,
+    audit_id: Optional[int],
+    audit_ids_key: tuple,
+    records_sig: tuple,
+    report_title: Optional[str],
+    db_path: str,
+    db_mtime_ns: int,
+    _records_ref: Optional[List[Dict[str, Any]]] = None,
+) -> bytes | str:
+    """Cache ReportLab/CSV/JSON report generation across UI reruns, invalidated atomically by DB mtime."""
+    return audit_db.generate_report(
+        export_format=export_format,
+        scope=scope,
+        audit_id=audit_id,
+        audit_ids=list(audit_ids_key) if audit_ids_key else None,
+        records=_records_ref,
+        report_title=report_title,
+        db_path=db_path,
+    )
+
+
+def _get_cached_export(
+    export_format: str,
+    scope: str,
+    audit_id: Optional[int] = None,
+    audit_ids: Optional[List[int]] = None,
+    records: Optional[List[Dict[str, Any]]] = None,
+    report_title: Optional[str] = None,
+) -> bytes | str:
+    db_path = audit_db.DEFAULT_DB_PATH
+    try:
+        db_mtime_ns = os.stat(db_path).st_mtime_ns
+    except OSError:
+        db_mtime_ns = 0
+    ids_key = tuple(audit_ids) if audit_ids else ()
+    rec_sig = (
+        tuple((r.get("id"), r.get("timestamp"), r.get("status"), len(r.get("findings") or [])) for r in records)
+        if records is not None
+        else ()
+    )
+    return _cached_generate_report(
+        export_format=export_format,
+        scope=scope,
+        audit_id=audit_id,
+        audit_ids_key=ids_key,
+        records_sig=rec_sig,
+        report_title=report_title,
+        db_path=db_path,
+        db_mtime_ns=db_mtime_ns,
+        _records_ref=records,
+    )
+
+
+@st.cache_data(ttl=120, max_entries=32, show_spinner=False)
+def _cached_policy_preview(file_path: str, mtime_ns: int, max_chars: int = 2000) -> str:
+    """Cache policy text/PDF preview extraction per file modification timestamp."""
+    return extract_text_from_file(file_path)[:max_chars]
+
+
+def _get_policy_preview(file_path: str, max_chars: int = 2000) -> str:
+    try:
+        mtime_ns = os.stat(file_path).st_mtime_ns
+    except OSError:
+        mtime_ns = 0
+    return _cached_policy_preview(file_path, mtime_ns, max_chars=max_chars)
+
+
 def render_unified_export_bar(
     scope: str,
     key_prefix: str,
@@ -619,7 +688,7 @@ def render_unified_export_bar(
             )
         else:
             try:
-                pdf_bytes = audit_db.generate_report(
+                pdf_bytes = _get_cached_export(
                     export_format="pdf",
                     scope=scope,
                     audit_id=audit_id,
@@ -641,7 +710,7 @@ def render_unified_export_bar(
 
     with c_csv:
         try:
-            csv_text = audit_db.generate_report(
+            csv_text = _get_cached_export(
                 export_format="csv",
                 scope=scope,
                 audit_id=audit_id,
@@ -662,7 +731,7 @@ def render_unified_export_bar(
 
     with c_json:
         try:
-            json_text = audit_db.generate_report(
+            json_text = _get_cached_export(
                 export_format="json",
                 scope=scope,
                 audit_id=audit_id,
@@ -727,7 +796,7 @@ def render_report_action_panel(
             st.caption(ineligible_msg)
         else:
             try:
-                pdf_bytes = audit_db.generate_report(
+                pdf_bytes = _get_cached_export(
                     export_format="pdf",
                     scope=scope,
                     audit_id=audit_id,
@@ -752,7 +821,7 @@ def render_report_action_panel(
         d1, d2 = st.columns(2)
         with d1:
             try:
-                csv_text = audit_db.generate_report(
+                csv_text = _get_cached_export(
                     export_format="csv",
                     scope=scope,
                     audit_id=audit_id,
@@ -772,7 +841,7 @@ def render_report_action_panel(
                 st.error(f"CSV error: {err}")
         with d2:
             try:
-                json_text = audit_db.generate_report(
+                json_text = _get_cached_export(
                     export_format="json",
                     scope=scope,
                     audit_id=audit_id,
@@ -1248,7 +1317,7 @@ def render_advanced_overview():
                     ),
                     key="overview_inspect_id",
                 )
-            inspected = audit_db.get_audit_by_id(selected_id)
+            inspected = next((r for r in records if r["id"] == selected_id), None) or audit_db.get_audit_by_id(selected_id)
             if inspected:
                 with v_col2:
                     st.markdown(
@@ -1833,7 +1902,7 @@ def render_beginner_policies(
         st.caption(f"Indexed Sections: `{indexed_points}` • Embedding Dimensions: `{vector_dim or 384}-dim` • Model: `{selected_embed}`")
         if policy_files:
             sel_prev = st.selectbox("Inspect extracted file text", options=policy_files, key="beg_policy_prev_sel")
-            st.text_area("Extracted Text", value=extract_text_from_file(os.path.join(POLICIES_DIR, sel_prev))[:2000], height=140, disabled=True, key="beg_policy_prev_box")
+            st.text_area("Extracted Text", value=_get_policy_preview(os.path.join(POLICIES_DIR, sel_prev)), height=140, disabled=True, key="beg_policy_prev_box")
 
 
 def render_advanced_policies(
@@ -1895,7 +1964,7 @@ def render_advanced_policies(
             pill = '<span class="mi-pill mi-pill-ok">✓ INDEXED</span>' if is_indexed else '<span class="mi-pill mi-pill-warn">⚠ STAGED</span>'
             with st.expander(f"▤ {filename} ({f_size_str})", expanded=False):
                 st.markdown(f"**Index State:** {pill} &nbsp;|&nbsp; **Size:** `{f_size_str}`", unsafe_allow_html=True)
-                preview_text = extract_text_from_file(fp)[:2000]
+                preview_text = _get_policy_preview(fp)
                 st.text_area("Extracted Policy Preview", value=preview_text, height=130, disabled=True, key=f"prev_{filename}")
 
                 c_chk, c_del = st.columns([1.5, 1])
@@ -2027,7 +2096,7 @@ def render_beginner_analytics():
             else:
                 btn_lbl = "▣ Download Certificate (PDF)" if status == "COMPLIANT" else "▣ Download Issues Report (PDF)"
                 try:
-                    pdf_data = audit_db.generate_report(export_format="pdf", scope="single", audit_id=rec["id"])
+                    pdf_data = _get_cached_export(export_format="pdf", scope="single", audit_id=rec["id"])
                     st.download_button(
                         label=btn_lbl,
                         data=pdf_data,
@@ -2158,7 +2227,7 @@ def render_advanced_analytics():
                 else:
                     btn_lbl = "▣ Download PDF Certificate" if status == "COMPLIANT" else "▣ Download Discrepancy Report (PDF)"
                     try:
-                        single_pdf = audit_db.generate_report(export_format="pdf", scope="single", audit_id=rec["id"])
+                        single_pdf = _get_cached_export(export_format="pdf", scope="single", audit_id=rec["id"])
                         st.download_button(
                             label=btn_lbl,
                             data=single_pdf,
@@ -3005,13 +3074,15 @@ def main():
             with st.expander("⚙ Engine Configuration", expanded=False):
                 if st.session_state.get("ollama_base_url") != ollama_url:
                     st.session_state["ollama_base_url"] = ollama_url
+                prev_url = ollama_url
                 ollama_url = st.text_input(
                     "Ollama Base URL",
                     key="ollama_base_url",
                     on_change=lambda: st.session_state.update({"cfg_ollama_url": st.session_state["ollama_base_url"]}),
                 )
-                ollama_reachable, _, available_models = check_ollama_status(ollama_url, "")
-                model_options = list(available_models) if available_models else [DEFAULT_LLM_MODEL, "qwen3:8b", "qwen3:1.7b"]
+                if ollama_url != prev_url:
+                    ollama_reachable, _, available_models = check_ollama_status(ollama_url, "")
+                    model_options = list(available_models) if available_models else [DEFAULT_LLM_MODEL, "qwen3:8b", "qwen3:1.7b"]
                 if st.session_state.get("llm_model_local") not in model_options:
                     st.session_state["llm_model_local"] = selected_llm if selected_llm in model_options else model_options[0]
                 selected_llm = st.selectbox(
