@@ -605,11 +605,13 @@ def export_single_audit_pdf(audit_id: int, db_path: Optional[str] = None) -> byt
         for idx, f in enumerate(findings):
             prov = _escape_pdf(f.get("regulatory_provision", "Provision"), max_len=200)
             doc_name = _escape_pdf(f.get("source_document", "Policy Context"), max_len=120)
+            pg_num = f.get("page_number")
+            pg_txt = f", Page {int(pg_num)}" if pg_num else ""
             quote = _escape_pdf(f.get("exact_quotation", "None"), max_len=800)
             disc = _escape_pdf(f.get("discrepancy", "N/A"), max_len=800)
             is_ver = f.get("is_verified", True)
             ver_badge = "<font color='#10B981'>[VERIFIED]</font>" if is_ver else "<font color='#EF4444'>[UNVERIFIED CITATION]</font>"
-            story.append(Paragraph(f"<b>Finding #{idx+1}: {prov}</b> [Document: <i>{doc_name}</i>] {ver_badge}", st_map["body"]))
+            story.append(Paragraph(f"<b>Finding #{idx+1}: {prov}</b> [Document: <i>{doc_name}{pg_txt}</i>] {ver_badge}", st_map["body"]))
             if quote and quote.lower() not in ("none", "n/a"):
                 story.append(Paragraph(f"Flagged Text: &ldquo;{quote}&rdquo;", st_map["quote"]))
             story.append(Paragraph(f"Discrepancy: {disc}", st_map["body"]))

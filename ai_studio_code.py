@@ -837,12 +837,14 @@ def render_compliance_report(
                 with st.container(border=True):
                     prov = finding.get("regulatory_provision", "Regulatory Requirement")
                     src_doc = finding.get("source_document", "Internal Policy Context")
+                    pg_num = finding.get("page_number")
+                    pg_tag = f", Page {pg_num}" if pg_num else ""
                     attr_note = ""
                     if finding.get("attribution_status") == "corrected":
                         attr_note = " *(source auto-corrected from evidence chunk)*"
                     elif finding.get("attribution_status") == "auto_resolved":
                         attr_note = " *(source resolved from chunk)*"
-                    st.markdown(f"**Finding #{idx+1}: {prov}** `({src_doc})`{attr_note}")
+                    st.markdown(f"**Finding #{idx+1}: {prov}** `({src_doc}{pg_tag})`{attr_note}")
 
                     is_verified = finding.get("is_verified", True)
                     ver_note = finding.get("verification_note", "")
@@ -900,6 +902,8 @@ def render_policy_citations_panel(
                 hyb = meta.get("_hybrid_score", getattr(node, "hybrid_score", None))
                 matched = meta.get("_matched_terms", getattr(node, "matched_terms", []))
                 doc_name = meta.get("file_name", f"Chunk {i + 1}")
+                pg_num = meta.get("page_number")
+                pg_lbl = f" (Page {pg_num})" if pg_num else ""
                 parts = []
                 if hyb is not None:
                     parts.append(f"Hybrid: {hyb:.4f}")
@@ -908,7 +912,7 @@ def render_policy_citations_panel(
                 if matched:
                     parts.append(f"Terms: {', '.join(matched[:4])}")
                 score_str = f" ({' | '.join(parts)})" if parts else ""
-                st.markdown(f"**{html.escape(doc_name)}**{html.escape(score_str)}")
+                st.markdown(f"**{html.escape(doc_name + pg_lbl)}**{html.escape(score_str)}")
                 st.text(node.get_content())
 
     with st.expander("⏱ Execution Telemetry Breakdown", expanded=False):
@@ -957,13 +961,15 @@ def render_beginner_compliance_results(
             for idx, finding in enumerate(verified_findings):
                 prov = finding.get("regulatory_provision", "Checked Rule")
                 src_doc = finding.get("source_document", "Your Policy")
+                pg_num = finding.get("page_number")
+                pg_suffix = f", Page {pg_num}" if pg_num else ""
                 quote = finding.get("exact_quotation") or finding.get("conflicting_text") or ""
                 is_verified = finding.get("is_verified", True)
                 with st.container(border=True):
                     tag_label = "Requirements Met" if status == "COMPLIANT" else ("Issues Found" if status == "NON_COMPLIANT" else "Needs Review")
                     st.markdown(f"**{idx + 1}. {prov}** · _{tag_label}_")
                     if quote and str(quote).strip().lower() not in ("none", "n/a", ""):
-                        st.info(f'Supporting Evidence ({src_doc}): "{quote}"')
+                        st.info(f'Supporting Evidence ({src_doc}{pg_suffix}): "{quote}"')
                     st.write(finding.get("discrepancy") or finding.get("reason") or "See summary above.")
                     if finding.get("recommended_action") and str(finding.get("recommended_action")).strip().lower() not in ("none", "n/a", ""):
                         st.caption(f"Suggested Action: {finding['recommended_action']}")

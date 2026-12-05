@@ -550,6 +550,63 @@ class TestComplianceEngine(unittest.TestCase):
                 self.assertNotIn("%PDF-", text_out)
                 # Confirm metadata hybrid telemetry attached cleanly
                 self.assertIn("_hybrid_score", ranked[0].node.metadata)
+                self.assertEqual(ranked[0].node.metadata.get("page_number"), 1)
+            finally:
+                client.close()
+        finally:
+            shutil.rmtree(temp_dir, ignore_errors=True)
+
+    def test_multipage_pdf_page_attribution_preservation(self):
+        """Regression test: multi-page PDF preserves per-page chunk metadata and page_number citations."""
+        import qdrant_client
+        from reportlab.pdfgen import canvas
+        import compliance_core
+
+        temp_dir = tempfile.mkdtemp(prefix="test_multipage_pdf_")
+        try:
+            pol_dir = os.path.join(temp_dir, "policies")
+            qdr_dir = os.path.join(temp_dir, "qdrant")
+            os.makedirs(pol_dir)
+            os.makedirs(qdr_dir)
+
+            pdf_path = os.path.join(pol_dir, "POL-MULTIPAGE.pdf")
+            c = canvas.Canvas(pdf_path)
+            c.drawString(72, 750, "Page 1 VPN Policy: Sessions time out after 60 minutes.")
+            c.showPage()
+            c.drawString(72, 750, "Page 2 KMS Rotation Policy: Keys rotate every 90 days.")
+            c.showPage()
+            c.drawString(72, 750, "Page 3 Ransomware SLA: Recovery time objective is 24 hours.")
+            c.save()
+
+            embed_model, dim, err = compliance_core.load_embedding_model_uncached("BAAI/bge-small-en-v1.5")
+            self.assertIsNone(err)
+            client = qdrant_client.QdrantClient(path=qdr_dir)
+            try:
+                num_chunks, files = compliance_core.PolicyRetrievalEngine.ingest_policies(
+                    policies_dir=pol_dir,
+                    qdrant_client_inst=client,
+                    collection_name="test_mp_pdf",
+                    embed_model=embed_model,
+                    embed_model_name="BAAI/bge-small-en-v1.5",
+                    vec_dim=dim,
+                    qdrant_db_path=qdr_dir,
+                )
+                self.assertEqual(num_chunks, 3)
+                self.assertEqual(files, ["POL-MULTIPAGE.pdf"])
+
+                from llama_index.core import Settings, VectorStoreIndex
+                from llama_index.vector_stores.qdrant import QdrantVectorStore
+                Settings.embed_model = embed_model
+                idx = VectorStoreIndex.from_vector_store(QdrantVectorStore(client=client, collection_name="test_mp_pdf"))
+                ranked, _ = compliance_core.PolicyRetrievalEngine.retrieve_and_rank(idx, "KMS key rotation 90 days", num_chunks)
+                ctx = compliance_core.PolicyRetrievalEngine.format_attributed_context(ranked)
+                self.assertIn("[Source: POL-MULTIPAGE.pdf | Page 2]", ctx)
+                verified = compliance_core.verify_finding_evidence(
+                    [{"source_document": "POL-MULTIPAGE.pdf", "exact_quotation": "Keys rotate every 90 days."}],
+                    ranked,
+                )
+                self.assertEqual(verified[0].get("page_number"), 2)
+                self.assertIn("Page 2", verified[0].get("verification_note", ""))
             finally:
                 client.close()
         finally:

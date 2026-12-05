@@ -68,7 +68,7 @@ STOPWORDS = frozenset({
 # --- Unified Canonical Prompt Template ---
 COMPLIANCE_PROMPT_TEMPLATE_STR = (
     "Compare the REGULATION below against the INTERNAL POLICY CONTEXT and return a JSON compliance verdict. "
-    "Use ONLY evidence present in the context and cite the exact [Source: filename] shown in each chunk header. "
+    "Use ONLY evidence present in the context and cite the exact [Source: filename] (and Page number when present) shown in each chunk header. "
     "If the context does not address the regulatory topic, return INSUFFICIENT_EVIDENCE. "
     "Output raw JSON only — no markdown fences, no prose, no thinking tags.\n\n"
     "INTERNAL POLICY CONTEXT:\n"
@@ -83,6 +83,7 @@ COMPLIANCE_PROMPT_TEMPLATE_STR = (
     '  "reason": "<concise executive summary (max 2 sentences)>",\n'
     '  "findings": [{\n'
     '    "source_document": "<exact filename from [Source: ...] header>",\n'
+    '    "page_number": null,\n'
     '    "exact_quotation": "<verbatim quotation from context or None>",\n'
     '    "regulatory_provision": "<specific provision evaluated>",\n'
     '    "discrepancy": "<concise compliance explanation>",\n'
@@ -235,17 +236,24 @@ def format_file_size(size_bytes: int) -> str:
         return f"{round(size_bytes / 1024, 1)} KB"
 
 
-def _extract_pdf_pages(pdf_source: Any) -> str:
-    """Extract clean page-delimited text from a pypdf-compatible file path or binary stream."""
+def _extract_pdf_page_list(pdf_source: Any) -> List[Tuple[int, str]]:
+    """Extract ordered (1-based page_number, text) tuples from a pypdf-compatible PDF path or stream."""
     reader = pypdf.PdfReader(pdf_source)
-    extracted_pages = []
+    pages: List[Tuple[int, str]] = []
     for idx, page in enumerate(reader.pages):
         raw_page = page.extract_text()
         if raw_page and raw_page.strip():
-            prefix = f"[Page {idx + 1}] " if len(reader.pages) > 1 else ""
-            extracted_pages.append(f"{prefix}{raw_page.strip()}")
-    if extracted_pages:
-        return "\n\n".join(extracted_pages)
+            pages.append((idx + 1, raw_page.strip()))
+    return pages
+
+
+def _extract_pdf_pages(pdf_source: Any) -> str:
+    """Extract clean page-delimited text from a pypdf-compatible file path or binary stream."""
+    pages = _extract_pdf_page_list(pdf_source)
+    if pages:
+        if len(pages) == 1:
+            return pages[0][1]
+        return "\n\n".join(f"[Page {pg}] {txt}" for pg, txt in pages)
     return "[No readable text found in PDF. Note: Image-scanned PDFs require OCR.]"
 
 
@@ -588,23 +596,47 @@ class PolicyRetrievalEngine:
         skipped_errors: List[str] = []
         for fname in valid_files:
             fp = os.path.join(policies_dir, fname)
-            extracted = extract_text_from_file(fp).strip()
-            if (
-                not extracted
-                or extracted.startswith("[No readable text found")
-                or extracted.startswith("[Error reading")
-                or extracted.startswith("[Error extracting")
-            ):
-                skipped_errors.append(f"{fname}: {extracted or 'Empty text'}")
-                continue
-            documents.append(Document(text=extracted, metadata={"file_name": fname, "file_path": os.path.abspath(fp)}))
+            abs_fp = os.path.abspath(fp)
+            if fname.lower().endswith(".pdf"):
+                try:
+                    page_tuples = _extract_pdf_page_list(fp)
+                except Exception as pdf_err:
+                    skipped_errors.append(f"{fname}: [Error extracting text from {fname}: {pdf_err}]")
+                    continue
+                if not page_tuples:
+                    skipped_errors.append(f"{fname}: [No readable text found in PDF. Note: Image-scanned PDFs require OCR.]")
+                    continue
+                for pg_num, pg_text in page_tuples:
+                    documents.append(
+                        Document(
+                            text=pg_text,
+                            metadata={
+                                "file_name": fname,
+                                "file_path": abs_fp,
+                                "page_number": pg_num,
+                                "page_label": str(pg_num),
+                                "source_type": "pdf",
+                            },
+                        )
+                    )
+            else:
+                extracted = extract_text_from_file(fp).strip()
+                if (
+                    not extracted
+                    or extracted.startswith("[No readable text found")
+                    or extracted.startswith("[Error reading")
+                    or extracted.startswith("[Error extracting")
+                ):
+                    skipped_errors.append(f"{fname}: {extracted or 'Empty text'}")
+                    continue
+                documents.append(Document(text=extracted, metadata={"file_name": fname, "file_path": abs_fp}))
 
         if not documents:
             detail = "; ".join(skipped_errors) if skipped_errors else "No extractable text found in policy documents."
             raise ValueError(f"Ingestion failed — {detail}")
 
         nodes = splitter.get_nodes_from_documents(documents)
-        ingested_files = [doc.metadata["file_name"] for doc in documents]
+        ingested_files = list(dict.fromkeys(doc.metadata["file_name"] for doc in documents))
 
         safe_reset_collection(qdrant_client_inst, collection_name, qdrant_db_path=qdrant_db_path)
         vector_store = QdrantVectorStore(client=qdrant_client_inst, collection_name=collection_name)
@@ -695,8 +727,10 @@ class PolicyRetrievalEngine:
         for idx, n in enumerate(nodes):
             meta = getattr(getattr(n, "node", n), "metadata", {}) or {}
             doc_name = meta.get("file_name", f"Policy_Chunk_{idx + 1}")
+            page_num = meta.get("page_number") or meta.get("page_label")
+            header = f"[Source: {doc_name} | Page {page_num}]" if page_num else f"[Source: {doc_name}]"
             content = n.get_content().strip() if hasattr(n, "get_content") else str(n).strip()
-            block = f"[Source: {doc_name}]\n{content}"
+            block = f"{header}\n{content}"
             if used_chars + len(block) > max_chars and sections:
                 break
             sections.append(block)
@@ -895,6 +929,7 @@ def verify_finding_evidence(
         node_records.append({
             "raw": raw_text,
             "doc_name": doc_name,
+            "page_number": meta.get("page_number"),
             "norm": _normalize_for_match(raw_text),
             "stripped": _strip_punctuation(raw_text),
             "tokens": _extract_keywords(raw_text),
@@ -943,6 +978,7 @@ def verify_finding_evidence(
         sub_probe = norm_quote[:35] if len(norm_quote) >= 35 else norm_quote
 
         matched_doc: Optional[str] = None
+        matched_page: Optional[int] = None
         match_tier = "UNVERIFIED"
         conflict_reason: Optional[str] = None
         best_overlap = 0.0
@@ -955,6 +991,7 @@ def verify_finding_evidence(
             ):
                 match_tier = "VERIFIED"
                 matched_doc = nr["doc_name"]
+                matched_page = nr.get("page_number")
                 break
             if sub_probe and len(sub_probe) >= 15 and sub_probe in nr["norm"]:
                 anchor_record = nr
@@ -983,6 +1020,7 @@ def verify_finding_evidence(
                 else:
                     match_tier = "PARTIAL"
                     matched_doc = candidate_nr["doc_name"]
+                    matched_page = candidate_nr.get("page_number")
 
         # Resolve / validate source_document attribution when matched to a specific file
         attribution_status = "unverified"
@@ -992,6 +1030,9 @@ def verify_finding_evidence(
             topical_ok = _check_claim_topical_support(str(quote), claim_text)
             if not topical_ok and match_tier == "VERIFIED":
                 match_tier = "PARTIAL"
+
+            if matched_page is not None:
+                f_copy["page_number"] = matched_page
 
             if matched_doc:
                 if not claimed_doc or claimed_doc in ("Internal Policy Context", "N/A", "None", "Policy Context"):
@@ -1006,13 +1047,18 @@ def verify_finding_evidence(
             else:
                 attribution_status = "confirmed"
 
+            loc_detail = (
+                f"{matched_doc}, Page {matched_page}"
+                if (matched_doc and matched_page is not None)
+                else (matched_doc or (f"Page {matched_page}" if matched_page is not None else ""))
+            )
             if not topical_ok:
                 f_copy["verification_note"] = (
-                    f"⚠ Verbatim match in {matched_doc or 'policy context'}, but weak topical relevance to cited provision."
+                    f"⚠ Verbatim match in {loc_detail or 'policy context'}, but weak topical relevance to cited provision."
                 )
             else:
                 note = "Verified verbatim in retrieved policy context" if match_tier == "VERIFIED" else "Partially verified in retrieved policy context"
-                f_copy["verification_note"] = f"{note} ({matched_doc})." if matched_doc else f"{note}."
+                f_copy["verification_note"] = f"{note} ({loc_detail})." if loc_detail else f"{note}."
         else:
             f_copy["is_verified"] = False
             topical_ok = False
