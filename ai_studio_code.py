@@ -881,11 +881,19 @@ def render_policy_citations_panel(
     """Section 5: Expandable Policy Citations & Hybrid Retrieval Telemetry."""
     if retrieved_nodes:
         docs_count = len(retrieval_stats.get("unique_documents_scanned", []))
+        sent_chunks = retrieval_stats.get("chunks_sent_to_llm", len(retrieved_nodes))
+        prompt_cov = retrieval_stats.get("prompt_coverage_pct", retrieval_stats.get("corpus_coverage_pct", 100.0))
         with st.expander(f"▤ Policy Citations & Retrieved Context ({len(retrieved_nodes)} chunks across {docs_count} documents)", expanded=False):
             st.caption(
                 f"Hybrid Full-Corpus Ranking (75% Semantic Cosine + 25% Regulatory Term Overlap) • "
-                f"Coverage: {retrieval_stats.get('corpus_coverage_pct', 100.0)}%"
+                f"Retrieved: {retrieval_stats.get('corpus_coverage_pct', 100.0)}% • "
+                f"Analyzed by LLM: {sent_chunks}/{len(retrieved_nodes)} chunks ({prompt_cov}%)"
             )
+            if retrieval_stats.get("context_truncated"):
+                st.warning(
+                    f"⚠ Context window budget included {sent_chunks} of {len(retrieved_nodes)} ranked chunks; "
+                    f"lower-ranked chunks were excluded from the prompt."
+                )
             for i, node in enumerate(retrieved_nodes):
                 sem = getattr(node, "score", None)
                 meta = getattr(getattr(node, "node", node), "metadata", {}) or {}

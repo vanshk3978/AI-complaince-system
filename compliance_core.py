@@ -50,6 +50,7 @@ DEFAULT_COLLECTION_NAME = os.getenv("QDRANT_COLLECTION", "policies")
 
 OLLAMA_KEEP_ALIVE = "30m"
 OLLAMA_MAX_TOKENS = 450
+DEFAULT_CONTEXT_MAX_CHARS = 13500
 CHUNK_SIZE = 512
 CHUNK_OVERLAP = 64
 
@@ -681,10 +682,14 @@ class PolicyRetrievalEngine:
         return sorted_nodes, retrieval_stats
 
     @staticmethod
-    def format_attributed_context(nodes: List[Any], max_chars: int = 9000) -> str:
-        """Assemble retrieved chunks with explicit [Source: filename] attributions while respecting context budget."""
+    def format_attributed_context_with_stats(
+        nodes: List[Any],
+        max_chars: int = DEFAULT_CONTEXT_MAX_CHARS,
+    ) -> Tuple[str, int, bool]:
+        """Assemble retrieved chunks with [Source: filename] headers and report true context inclusion."""
         sections: List[str] = []
         used_chars = 0
+        included = 0
 
         for idx, n in enumerate(nodes):
             meta = getattr(getattr(n, "node", n), "metadata", {}) or {}
@@ -695,8 +700,19 @@ class PolicyRetrievalEngine:
                 break
             sections.append(block)
             used_chars += len(block) + 2
+            included += 1
 
-        return "\n\n".join(sections)
+        truncated = included < len(nodes)
+        return "\n\n".join(sections), included, truncated
+
+    @staticmethod
+    def format_attributed_context(
+        nodes: List[Any],
+        max_chars: int = DEFAULT_CONTEXT_MAX_CHARS,
+    ) -> str:
+        """Assemble retrieved chunks with explicit [Source: filename] attributions while respecting context budget."""
+        context_str, _, _ = PolicyRetrievalEngine.format_attributed_context_with_stats(nodes, max_chars=max_chars)
+        return context_str
 
 
 # --- Evidence-Based Compliance Analysis & Citation Verification ---
@@ -1018,7 +1034,22 @@ class ComplianceAuditEngine:
             total_points=total_indexed_points,
             top_k_override=similarity_top_k,
         )
-        attributed_context = PolicyRetrievalEngine.format_attributed_context(retrieved_nodes)
+        ctx_win = getattr(llm, "context_window", None)
+        dynamic_budget = (
+            max(DEFAULT_CONTEXT_MAX_CHARS, int(max(ctx_win - 1100, 2000) * 4.2))
+            if isinstance(ctx_win, int) and ctx_win > 0
+            else DEFAULT_CONTEXT_MAX_CHARS
+        )
+        attributed_context, chunks_sent, was_truncated = PolicyRetrievalEngine.format_attributed_context_with_stats(
+            retrieved_nodes, max_chars=dynamic_budget
+        )
+        retrieval_stats["chunks_sent_to_llm"] = chunks_sent
+        retrieval_stats["context_truncated"] = was_truncated
+        retrieval_stats["prompt_coverage_pct"] = (
+            round((chunks_sent / max(total_indexed_points, len(retrieved_nodes), 1)) * 100, 1)
+            if retrieved_nodes
+            else 0.0
+        )
         t_retrieval = time.perf_counter() - t_ret_start
 
         # 2. Deterministic Local LLM Compliance Reasoning

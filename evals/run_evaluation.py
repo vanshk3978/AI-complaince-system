@@ -477,10 +477,12 @@ def _check_topical_support(finding: Dict[str, Any], topical_terms: List[str]) ->
     ) and any(t.lower() in blob for t in topical_terms)
 
 
-def run_benchmark(llm_model: Optional[str] = None, max_chars_budget: int = 9000) -> Dict[str, Any]:
+def run_benchmark(llm_model: Optional[str] = None, max_chars_budget: Optional[int] = None) -> Dict[str, Any]:
     resolved_model = llm_model or ai_studio_code.DEFAULT_LLM_MODEL
     embed_name = compliance_core.DEFAULT_EMBEDDING_MODEL
     ollama_url = compliance_core.DEFAULT_OLLAMA_BASE_URL
+    if max_chars_budget is None:
+        max_chars_budget = getattr(compliance_core, "DEFAULT_CONTEXT_MAX_CHARS", 9000)
 
     mem_timeline: List[Dict[str, Any]] = []
     rss, peak = get_process_memory_mb()
@@ -898,7 +900,7 @@ def main():
     parser = argparse.ArgumentParser(description="Isolated Compliance Evaluation Runner")
     parser.add_argument("--out", default=str(ROOT_DIR / "evals" / "baseline_results.json"), help="Output JSON file")
     parser.add_argument("--model", default=None, help="Override Ollama model (default mirrors runtime default)")
-    parser.add_argument("--max-chars", type=int, default=9000, help="Context truncation char budget")
+    parser.add_argument("--max-chars", type=int, default=None, help="Context truncation char budget")
     args = parser.parse_args()
 
     out_path = Path(args.out)
