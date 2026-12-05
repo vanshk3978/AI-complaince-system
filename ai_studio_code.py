@@ -17,6 +17,11 @@ import pandas as pd
 import qdrant_client
 import streamlit as st
 from dotenv import dotenv_values, load_dotenv, set_key
+
+# Load environment variables before importing core defaults
+ENV_FILE_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), ".env")
+load_dotenv(ENV_FILE_PATH)
+
 from llama_index.core import Settings, VectorStoreIndex
 from llama_index.core.response_synthesizers import ResponseMode
 from llama_index.embeddings.huggingface import HuggingFaceEmbedding
@@ -39,11 +44,7 @@ from compliance_core import (
     verify_finding_evidence,
 )
 
-# Load environment variables
-load_dotenv()
-
 APP_VERSION = "v2.5 Enterprise"
-ENV_FILE_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), ".env")
 UI_INTERFACE_MODE_ENV_KEY = "UI_INTERFACE_MODE"
 VALID_INTERFACE_MODES = ("beginner", "advanced")
 
@@ -2970,7 +2971,11 @@ def main():
         model_options = list(available_models) if available_models else [DEFAULT_LLM_MODEL, "qwen3:8b", "qwen3:1.7b"]
         cur_llm = st.session_state.get("cfg_llm_model", DEFAULT_LLM_MODEL)
         if cur_llm not in model_options:
-            pref_default = "qwen3:1.7b" if any("1.7b" in m for m in model_options) else DEFAULT_LLM_MODEL
+            pref_default = (
+                DEFAULT_LLM_MODEL
+                if any(DEFAULT_LLM_MODEL.lower() in m.lower() for m in model_options)
+                else ("qwen3:1.7b" if any("1.7b" in m for m in model_options) else DEFAULT_LLM_MODEL)
+            )
             def_idx = next((i for i, opt in enumerate(model_options) if opt.lower().startswith(pref_default.lower())), 0)
             selected_llm = model_options[def_idx]
             st.session_state["cfg_llm_model"] = selected_llm

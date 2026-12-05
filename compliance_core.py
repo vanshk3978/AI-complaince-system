@@ -21,6 +21,7 @@ from typing import Any, Callable, Dict, List, Optional, Tuple
 
 import pypdf
 import qdrant_client
+from dotenv import load_dotenv
 from llama_index.core import (
     Document,
     PromptTemplate,
@@ -35,6 +36,8 @@ from llama_index.vector_stores.qdrant import QdrantVectorStore
 
 import audit_db
 
+# Load local .env before resolving configuration defaults (process env vars take precedence)
+load_dotenv(os.path.join(os.path.dirname(os.path.abspath(__file__)), ".env"))
 
 # --- Canonical Configuration Defaults ---
 DEFAULT_OLLAMA_BASE_URL = os.getenv("OLLAMA_BASE_URL", "http://localhost:11434")
