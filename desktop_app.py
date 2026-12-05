@@ -149,8 +149,8 @@ def main():
     server_process = subprocess.Popen(
         cmd,
         cwd=script_dir,
-        stdout=subprocess.PIPE,
-        stderr=subprocess.PIPE,
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
         creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0)
     )
 

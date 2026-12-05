@@ -684,7 +684,7 @@ def render_unified_export_bar(
                 disabled=True,
                 key=f"{key_prefix}_pdf_disabled",
                 help=ineligible_msg,
-                use_container_width=True,
+                width="stretch",
             )
         else:
             try:
@@ -703,7 +703,7 @@ def render_unified_export_bar(
                     mime="application/pdf",
                     type="primary",
                     key=f"{key_prefix}_pdf",
-                    use_container_width=True,
+                    width="stretch",
                 )
             except Exception as err:
                 st.error(f"PDF generation error: {err}")
@@ -724,7 +724,7 @@ def render_unified_export_bar(
                 mime="text/csv",
                 type="secondary",
                 key=f"{key_prefix}_csv",
-                use_container_width=True,
+                width="stretch",
             )
         except Exception as err:
             st.error(f"CSV generation error: {err}")
@@ -745,7 +745,7 @@ def render_unified_export_bar(
                 mime="application/json",
                 type="secondary",
                 key=f"{key_prefix}_json",
-                use_container_width=True,
+                width="stretch",
             )
         except Exception as err:
             st.error(f"JSON generation error: {err}")
@@ -791,7 +791,7 @@ def render_report_action_panel(
                 disabled=True,
                 key=f"{key_prefix}_panel_pdf_disabled",
                 help=ineligible_msg,
-                use_container_width=True,
+                width="stretch",
             )
             st.caption(ineligible_msg)
         else:
@@ -811,7 +811,7 @@ def render_report_action_panel(
                     mime="application/pdf",
                     type="primary",
                     key=f"{key_prefix}_panel_pdf",
-                    use_container_width=True,
+                    width="stretch",
                 )
             except Exception as err:
                 st.error(f"PDF export error: {err}")
@@ -835,7 +835,7 @@ def render_report_action_panel(
                     mime="text/csv",
                     type="secondary",
                     key=f"{key_prefix}_panel_csv",
-                    use_container_width=True,
+                    width="stretch",
                 )
             except Exception as err:
                 st.error(f"CSV error: {err}")
@@ -855,7 +855,7 @@ def render_report_action_panel(
                     mime="application/json",
                     type="secondary",
                     key=f"{key_prefix}_panel_json",
-                    use_container_width=True,
+                    width="stretch",
                 )
             except Exception as err:
                 st.error(f"JSON error: {err}")
@@ -1089,7 +1089,7 @@ def render_beginner_overview():
             type="primary",
             on_click=_navigate_to,
             args=("audit",),
-            use_container_width=True,
+            width="stretch",
             key="beg_home_btn_check",
         )
     with a2_col:
@@ -1099,7 +1099,7 @@ def render_beginner_overview():
             type="secondary",
             on_click=_navigate_to,
             args=("reports",),
-            use_container_width=True,
+            width="stretch",
             key="beg_home_btn_reports",
         )
 
@@ -1146,7 +1146,7 @@ def render_beginner_overview():
                     type="secondary",
                     on_click=_navigate_to,
                     args=("analytics",),
-                    use_container_width=True,
+                    width="stretch",
                     key="beg_home_btn_insights",
                 )
             with c_b2:
@@ -1155,7 +1155,7 @@ def render_beginner_overview():
                     type="secondary",
                     on_click=_navigate_to,
                     args=("policies",),
-                    use_container_width=True,
+                    width="stretch",
                     key="beg_home_btn_policies",
                 )
 
@@ -1173,7 +1173,7 @@ def render_beginner_overview():
                     type="secondary",
                     on_click=_navigate_to,
                     args=("analytics",),
-                    use_container_width=True,
+                    width="stretch",
                     key="beg_home_btn_all",
                 )
             if not records:
@@ -1216,7 +1216,7 @@ def render_advanced_overview():
         )
     with ref_col:
         st.write("")
-        if st.button("⟳ Refresh", type="secondary", key="ov_btn_refresh", use_container_width=True):
+        if st.button("⟳ Refresh", type="secondary", key="ov_btn_refresh", width="stretch"):
             st.rerun()
 
     # Row 1: 4 Tinted Horizontal KPI Cards
@@ -1282,7 +1282,7 @@ def render_advanced_overview():
             if not analytics["trend_rows"]:
                 st.info("Run audits to view trend.")
             else:
-                st.altair_chart(ui_theme.build_advanced_risk_trend_chart(analytics["trend_rows"], height=176), use_container_width=True)
+                st.altair_chart(ui_theme.build_advanced_risk_trend_chart(analytics["trend_rows"], height=176), width="stretch")
 
     # Row 3: Recent Audit Activity Custom 6-Col HTML Table + Compact Record Inspector
     with st.container(border=True):
@@ -1297,7 +1297,7 @@ def render_advanced_overview():
                 type="primary",
                 on_click=_navigate_to,
                 args=("analytics",),
-                use_container_width=True,
+                width="stretch",
                 key="ov_btn_full_ledger",
             )
 
@@ -1363,7 +1363,7 @@ def _sync_mode_reg_uploader(widget_key: str, uploader_label: str) -> List[Any]:
         with c_msg:
             st.caption(f"Retained **{len(resolved)}** uploaded document(s) in session.")
         with c_clr:
-            if st.button("✕ Clear Files", key=f"{widget_key}_clr_staged", use_container_width=True):
+            if st.button("✕ Clear Files", key=f"{widget_key}_clr_staged", width="stretch"):
                 st.session_state["staged_reg_files"] = []
                 st.session_state["staged_reg_files_sig"] = ()
                 st.rerun()
@@ -1523,7 +1523,7 @@ def render_beginner_audit(
                         {"File": uf.name, "Size": format_file_size(getattr(uf, "size", 0))}
                         for uf in uploaded_reg_files
                     ]
-                    st.dataframe(pd.DataFrame(file_meta_rows), use_container_width=True, hide_index=True)
+                    st.dataframe(pd.DataFrame(file_meta_rows), width="stretch", hide_index=True)
 
                     strategy = st.session_state.get("staged_multi_strategy", "individual")
                     if len(uploaded_reg_files) > 1:
@@ -1590,7 +1590,7 @@ def render_beginner_audit(
                 if len(prepared_items) > 1
                 else "◎ Run Compliance Check"
             )
-            if st.button(btn_lbl, type="primary" if can_run else "secondary", disabled=not can_run, key="btn_beg_run", use_container_width=True):
+            if st.button(btn_lbl, type="primary" if can_run else "secondary", disabled=not can_run, key="btn_beg_run", width="stretch"):
                 if not prepared_items:
                     st.error("Please upload a document or paste some rules in Step 1 before checking.")
                 else:
@@ -1682,7 +1682,7 @@ def render_advanced_audit(
                         {"Document": uf.name, "Type": uf.name.split(".")[-1].upper(), "Size": format_file_size(getattr(uf, "size", 0))}
                         for uf in uploaded_reg_files
                     ]
-                    st.dataframe(pd.DataFrame(file_meta_rows), use_container_width=True, hide_index=True)
+                    st.dataframe(pd.DataFrame(file_meta_rows), width="stretch", hide_index=True)
 
                     strategy = st.session_state.get("staged_multi_strategy", "individual")
                     if len(uploaded_reg_files) > 1:
@@ -1747,7 +1747,7 @@ def render_advanced_audit(
                 if len(prepared_items) > 1
                 else "◎ Initiate Compliance Audit"
             )
-            run_btn = st.button(action_label, type="primary" if can_run else "secondary", disabled=not can_run, key="btn_unified_run", use_container_width=True)
+            run_btn = st.button(action_label, type="primary" if can_run else "secondary", disabled=not can_run, key="btn_unified_run", width="stretch")
 
             if run_btn:
                 if not prepared_items:
@@ -1789,14 +1789,29 @@ def _handle_policy_uploads(uploaded_files, rebuild_cta_label: str):
             processed_uploads.add(upload_sig)
             continue
         target_path = os.path.abspath(os.path.join(POLICIES_DIR, clean_name))
-        if not target_path.startswith(policies_abs):
+        if os.path.commonpath([policies_abs, target_path]) != policies_abs:
             st.error(f"Invalid path detected: {clean_name}")
             continue
         overwriting = os.path.exists(target_path)
-        uploaded_file.seek(0)
-        with open(target_path, "wb") as f:
-            while chunk := uploaded_file.read(8 * 1024 * 1024):
-                f.write(chunk)
+        tmp_path = f"{target_path}.upload_tmp"
+        try:
+            uploaded_file.seek(0)
+            with open(tmp_path, "wb") as f:
+                while chunk := uploaded_file.read(8 * 1024 * 1024):
+                    f.write(chunk)
+            if clean_name.lower().endswith(".pdf"):
+                extracted_chk = extract_text_from_file(tmp_path).strip()
+                if extracted_chk.startswith("[No readable text") or extracted_chk.startswith("[Error"):
+                    os.remove(tmp_path)
+                    st.error(f"Rejected `{clean_name}`: {extracted_chk}")
+                    processed_uploads.add(upload_sig)
+                    continue
+            os.replace(tmp_path, target_path)
+        except Exception as up_err:
+            if os.path.exists(tmp_path):
+                os.remove(tmp_path)
+            st.error(f"Upload failed for `{clean_name}`: {up_err}")
+            continue
         processed_uploads.add(upload_sig)
         saved_count += 1
         if overwriting:
@@ -1868,7 +1883,7 @@ def render_beginner_policies(
         with st.container(border=True):
             st.markdown(f"<div class='mi-section-title'>{ui_theme.lucide_svg('search', '#35BFCB', 15)} Update Policy Search</div>", unsafe_allow_html=True)
             st.caption("Click this after uploading or removing a file so document checks use the latest policies.")
-            if st.button("⟳ Update Policy Search", type="primary", use_container_width=True, key="beg_btn_rebuild_index"):
+            if st.button("⟳ Update Policy Search", type="primary", width="stretch", key="beg_btn_rebuild_index"):
                 _handle_index_rebuild(selected_embed, selected_llm, ollama_url, ollama_reachable, embed_err)
 
     st.markdown("#### Your Saved Policies")
@@ -1887,7 +1902,7 @@ def render_beginner_policies(
                 with row_r:
                     with st.popover("Manage"):
                         confirm_del = st.checkbox("Confirm removal", key=f"beg_chk_del_{filename}")
-                        if st.button("✕ Remove Policy", key=f"beg_btn_del_{filename}", disabled=not confirm_del, use_container_width=True):
+                        if st.button("✕ Remove Policy", key=f"beg_btn_del_{filename}", disabled=not confirm_del, width="stretch"):
                             try:
                                 os.remove(fp)
                                 get_compliance_query_engine.clear()
@@ -1950,7 +1965,7 @@ def render_advanced_policies(
         with st.container(border=True):
             st.markdown("<div class='mi-section-title'>Vector Index Orchestration</div>", unsafe_allow_html=True)
             st.caption(f"Chunking: `512 tokens / 64 overlap` • Model: `{selected_embed}`")
-            if st.button("⟳ Rebuild Vector Index", type="primary", use_container_width=True, key="btn_rebuild_index_lib"):
+            if st.button("⟳ Rebuild Vector Index", type="primary", width="stretch", key="btn_rebuild_index_lib"):
                 _handle_index_rebuild(selected_embed, selected_llm, ollama_url, ollama_reachable, embed_err)
 
     st.markdown("#### Managed Policy Corpus")
@@ -1971,7 +1986,7 @@ def render_advanced_policies(
                 with c_chk:
                     confirm_del = st.checkbox("Confirm document removal", key=f"chk_del_{filename}")
                 with c_del:
-                    if st.button("✕ Delete Policy", key=f"btn_del_{filename}", disabled=not confirm_del, use_container_width=True):
+                    if st.button("✕ Delete Policy", key=f"btn_del_{filename}", disabled=not confirm_del, width="stretch"):
                         try:
                             os.remove(fp)
                             get_compliance_query_engine.clear()
@@ -2005,7 +2020,7 @@ def render_beginner_analytics():
             if analytics["total_audits"] == 0:
                 st.info("No checks have been run yet. Run a check in **◎ Check a Document** to see insights here.")
             else:
-                st.altair_chart(ui_theme.build_beginner_summary_chart(analytics), use_container_width=True)
+                st.altair_chart(ui_theme.build_beginner_summary_chart(analytics), width="stretch")
                 st.caption("These are the areas where more attention may be needed.")
 
     with col_focus:
@@ -2091,7 +2106,7 @@ def render_beginner_analytics():
                     disabled=True,
                     key=f"beg_dl_disabled_{rec['id']}",
                     help=inelig_msg,
-                    use_container_width=True,
+                    width="stretch",
                 )
             else:
                 btn_lbl = "▣ Download Certificate (PDF)" if status == "COMPLIANT" else "▣ Download Issues Report (PDF)"
@@ -2103,7 +2118,7 @@ def render_beginner_analytics():
                         file_name=f"compliance_certificate_audit_{rec['id']}.pdf",
                         mime="application/pdf",
                         key=f"beg_dl_pdf_{rec['id']}",
-                        use_container_width=True,
+                        width="stretch",
                     )
                 except Exception as err:
                     st.error(f"Could not generate PDF: {err}")
@@ -2128,21 +2143,21 @@ def render_advanced_analytics():
         with st.container(border=True):
             st.markdown("<div class='mi-section-title'>⬡ Risk Distribution</div>", unsafe_allow_html=True)
             if analytics["total_audits"]:
-                st.altair_chart(ui_theme.build_risk_distribution_chart(analytics["risk_counts"]), use_container_width=True)
+                st.altair_chart(ui_theme.build_risk_distribution_chart(analytics["risk_counts"]), width="stretch")
             else:
                 st.info("No audit records.")
     with ch2:
         with st.container(border=True):
             st.markdown("<div class='mi-section-title'>✓ Evidence Quality Breakdown</div>", unsafe_allow_html=True)
             if analytics["total_findings_analysed"]:
-                st.altair_chart(ui_theme.build_evidence_quality_chart(analytics), use_container_width=True)
+                st.altair_chart(ui_theme.build_evidence_quality_chart(analytics), width="stretch")
             else:
                 st.info("No citations analysed yet.")
     with ch3:
         with st.container(border=True):
             st.markdown("<div class='mi-section-title'>⌘ Historical Posture Trend</div>", unsafe_allow_html=True)
             if analytics["trend_rows"]:
-                st.altair_chart(ui_theme.build_trend_chart(analytics["trend_rows"]), use_container_width=True)
+                st.altair_chart(ui_theme.build_trend_chart(analytics["trend_rows"]), width="stretch")
             else:
                 st.info("No trend points yet.")
 
@@ -2157,7 +2172,7 @@ def render_advanced_analytics():
                 {"Policy Document": p["policy"], "Conflicts Flagged": p["conflicts"], "Conflict Share (%)": f"{p.get('risk_share_pct', 0)}%"}
                 for p in high_risk
             ])
-            st.dataframe(hr_df, use_container_width=True, hide_index=True)
+            st.dataframe(hr_df, width="stretch", hide_index=True)
 
     # Searchable Audit Ledger
     st.markdown("#### Audit History Explorer")
@@ -2222,7 +2237,7 @@ def render_advanced_analytics():
                         disabled=True,
                         key=f"dl_pdf_disabled_{rec['id']}",
                         help=inelig_msg,
-                        use_container_width=True,
+                        width="stretch",
                     )
                 else:
                     btn_lbl = "▣ Download PDF Certificate" if status == "COMPLIANT" else "▣ Download Discrepancy Report (PDF)"
@@ -2234,12 +2249,12 @@ def render_advanced_analytics():
                             file_name=f"compliance_certificate_audit_{rec['id']}.pdf",
                             mime="application/pdf",
                             key=f"dl_pdf_single_{rec['id']}",
-                            use_container_width=True,
+                            width="stretch",
                         )
                     except Exception as err:
                         st.error(f"PDF export failed for Audit #{rec['id']}: {err}")
             with c_del:
-                if st.button("✕ Delete", key=f"del_rec_{rec['id']}", use_container_width=True):
+                if st.button("✕ Delete", key=f"del_rec_{rec['id']}", width="stretch"):
                     audit_db.delete_audit_record(rec["id"])
                     st.toast(f"Deleted Audit #{rec['id']}", icon="✓")
                     st.rerun()
@@ -2317,7 +2332,7 @@ def render_beginner_drift(
     )
 
     if choice == all_opt:
-        if st.button("⇄ Check All Updates", type="primary" if can_run else "secondary", disabled=not can_run, key="btn_beg_drift_all", use_container_width=True):
+        if st.button("⇄ Check All Updates", type="primary" if can_run else "secondary", disabled=not can_run, key="btn_beg_drift_all", width="stretch"):
             try:
                 _execute_drift_sweep(selected_embed, selected_llm, ollama_url, active_embed_dim, indexed_points)
             except Exception as err:
@@ -2353,7 +2368,7 @@ def render_beginner_drift(
         default_txt = DRIFT_PRESETS[choice]["text"] if choice in DRIFT_PRESETS else ""
         eval_text = st.text_area("Rule update text", value=default_txt, height=160, key="beg_drift_text")
 
-        if st.button("⇄ Check This Update", type="primary" if can_run else "secondary", disabled=not can_run, key="btn_beg_drift_one", use_container_width=True):
+        if st.button("⇄ Check This Update", type="primary" if can_run else "secondary", disabled=not can_run, key="btn_beg_drift_one", width="stretch"):
             if not eval_text.strip():
                 st.error("Please paste rule text to check.")
             else:
@@ -2420,7 +2435,7 @@ def render_advanced_drift(
     )
 
     if preset_choice == full_scan_option:
-        if st.button("⇄ Initiate Full Regulatory Drift Sweep", type="primary" if can_run else "secondary", disabled=not can_run, key="btn_run_full_drift", use_container_width=True):
+        if st.button("⇄ Initiate Full Regulatory Drift Sweep", type="primary" if can_run else "secondary", disabled=not can_run, key="btn_run_full_drift", width="stretch"):
             try:
                 _execute_drift_sweep(selected_embed, selected_llm, ollama_url, active_embed_dim, indexed_points)
             except Exception as err:
@@ -2457,7 +2472,7 @@ def render_advanced_drift(
         default_eval_text = DRIFT_PRESETS[preset_choice]["text"] if preset_choice in DRIFT_PRESETS else ""
         eval_text = st.text_area("Statutory Benchmark Text", value=default_eval_text, height=175, key="drift_eval_box")
 
-        if st.button("⇄ Evaluate Drift Impact", type="primary" if can_run else "secondary", disabled=not can_run, key="btn_run_drift", use_container_width=True):
+        if st.button("⇄ Evaluate Drift Impact", type="primary" if can_run else "secondary", disabled=not can_run, key="btn_run_drift", width="stretch"):
             if not eval_text.strip():
                 st.error("Please enter regulatory text to evaluate.")
             else:
@@ -2499,7 +2514,7 @@ def render_advanced_drift(
                     {"Audit ID": r["id"], "Timestamp": r["timestamp"], "Benchmark": r.get("regulation_title"), "Status": r["status"], "Risk": ui_theme.classify_record_risk(r)}
                     for r in drift_hist[:20]
                 ]),
-                use_container_width=True,
+                width="stretch",
                 hide_index=True,
             )
 
@@ -2591,7 +2606,7 @@ def render_beginner_reports():
                 }
                 for r in all_records[:20]
             ]),
-            use_container_width=True,
+            width="stretch",
             hide_index=True,
         )
 
@@ -2718,7 +2733,7 @@ def render_advanced_reports():
                         {"Audit ID": r["id"], "Regulation": (r.get("regulation_title") or "")[:55], "Status": r["status"], "Date": r["timestamp"]}
                         for r in batch_preview
                     ]),
-                    use_container_width=True,
+                    width="stretch",
                     hide_index=True,
                 )
             else:
@@ -2754,7 +2769,7 @@ def render_advanced_reports():
                         {"Audit ID": r["id"], "Regulation": (r.get("regulation_title") or "")[:55], "Status": r["status"], "Date": r["timestamp"]}
                         for r in filtered[:15]
                     ]),
-                    use_container_width=True,
+                    width="stretch",
                     hide_index=True,
                 )
             else:
@@ -2817,7 +2832,7 @@ def render_beginner_health(
         )
     with h_right:
         st.write("")
-        if st.button("⟳ Check Again", type="secondary", key="beg_btn_refresh_health", use_container_width=True):
+        if st.button("⟳ Check Again", type="secondary", key="beg_btn_refresh_health", width="stretch"):
             check_ollama_status.clear()
             check_qdrant_status.clear()
             st.rerun()
@@ -2893,7 +2908,7 @@ def render_advanced_health(
         )
     with h_right:
         st.write("")
-        if st.button("⟳ Refresh Telemetry", type="secondary", key="btn_refresh_health", use_container_width=True):
+        if st.button("⟳ Refresh Telemetry", type="secondary", key="btn_refresh_health", width="stretch"):
             check_ollama_status.clear()
             check_qdrant_status.clear()
             st.rerun()
@@ -3080,7 +3095,11 @@ def main():
                     key="ollama_base_url",
                     on_change=lambda: st.session_state.update({"cfg_ollama_url": st.session_state["ollama_base_url"]}),
                 )
-                if ollama_url != prev_url:
+                url_ok, url_msg = compliance_core.validate_ollama_url(ollama_url)
+                if not url_ok:
+                    st.warning(f"⚠ {url_msg}")
+                    ollama_reachable, available_models = False, []
+                elif ollama_url != prev_url:
                     ollama_reachable, _, available_models = check_ollama_status(ollama_url, "")
                     model_options = list(available_models) if available_models else [DEFAULT_LLM_MODEL, "qwen3:8b", "qwen3:1.7b"]
                 if st.session_state.get("llm_model_local") not in model_options:

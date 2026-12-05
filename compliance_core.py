@@ -16,9 +16,13 @@ import json
 import math
 import time
 import shutil
+import logging
+import urllib.parse
 import urllib.request
 from datetime import datetime
 from typing import Any, Callable, Dict, List, Optional, Tuple
+
+logger = logging.getLogger(__name__)
 
 import pypdf
 import qdrant_client
@@ -421,8 +425,22 @@ def save_index_metadata(
         json.dump(meta, f, indent=2)
 
 
+def validate_ollama_url(base_url: str) -> Tuple[bool, str]:
+    """Ensure configured Ollama endpoint uses a valid http/https scheme and host."""
+    raw = str(base_url or "").strip()
+    if not raw or any(ch.isspace() for ch in raw):
+        return False, "Ollama URL cannot be empty or contain whitespace."
+    parsed = urllib.parse.urlparse(raw)
+    if parsed.scheme.lower() not in ("http", "https") or not parsed.netloc:
+        return False, f"Invalid Ollama URL scheme/host: '{raw}' (expected http:// or https://)."
+    return True, "Valid endpoint"
+
+
 def probe_ollama_status(base_url: str, model_name: str) -> Tuple[bool, bool, List[str]]:
     """Check if local Ollama server is reachable and if the requested model is installed."""
+    ok, _ = validate_ollama_url(base_url)
+    if not ok:
+        return False, False, []
     try:
         url = f"{base_url.rstrip('/')}/api/tags"
         req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"})
@@ -533,20 +551,20 @@ def safe_reset_collection(
             if hasattr(coll, "close"):
                 try:
                     coll.close()
-                except Exception:
-                    pass
+                except Exception as err:
+                    logger.debug("Qdrant collection close warning: %s", err)
             client._client.collections.pop(collection_name, None)
     try:
         client.delete_collection(collection_name=collection_name)
-    except Exception:
-        pass
+    except Exception as err:
+        logger.debug("Qdrant delete_collection skipped: %s", err)
 
     coll_dir = os.path.join(qdrant_db_path, "collection", collection_name)
     if os.path.exists(coll_dir):
         try:
             shutil.rmtree(coll_dir, ignore_errors=True)
-        except Exception:
-            pass
+        except Exception as err:
+            logger.debug("Qdrant collection cleanup warning: %s", err)
 
 
 # --- Intelligent Policy Retrieval Engine ---
@@ -1157,6 +1175,9 @@ def summarize_evidence_quality(verified_findings: List[dict]) -> Dict[str, Any]:
 
 def build_ollama_llm(model_name: str, base_url: str) -> Ollama:
     """Create a deterministic, low-latency Ollama LLM instance."""
+    ok, err_msg = validate_ollama_url(base_url)
+    if not ok:
+        raise ValueError(err_msg)
     return Ollama(
         model=model_name,
         base_url=base_url,

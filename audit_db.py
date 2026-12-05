@@ -21,6 +21,7 @@ from reportlab.lib.styles import getSampleStyleSheet, ParagraphStyle
 from reportlab.lib.units import inch
 
 DEFAULT_DB_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), "audit_history.db")
+_INITIALIZED_DBS: set[str] = set()
 
 
 @contextmanager
@@ -36,11 +37,18 @@ def get_db_connection(db_path: Optional[str] = None) -> Generator[sqlite3.Connec
 
 
 def init_audit_db(db_path: Optional[str] = None):
-    """Initialize the audit history database schema and indexes."""
+    """Initialize the audit history database schema and indexes (fast-pathed once per DB file)."""
     path = db_path or DEFAULT_DB_PATH
-    os.makedirs(os.path.dirname(os.path.abspath(path)), exist_ok=True)
+    abs_path = os.path.abspath(path)
+    if abs_path in _INITIALIZED_DBS and os.path.exists(abs_path) and os.path.getsize(abs_path) > 0:
+        return
+    os.makedirs(os.path.dirname(abs_path), exist_ok=True)
     with get_db_connection(path) as conn:
         cursor = conn.cursor()
+        try:
+            cursor.execute("PRAGMA journal_mode=WAL")
+        except sqlite3.Error:
+            pass
         cursor.execute(
             """
             CREATE TABLE IF NOT EXISTS audit_history (
@@ -64,6 +72,7 @@ def init_audit_db(db_path: Optional[str] = None):
         cursor.execute("CREATE INDEX IF NOT EXISTS idx_audit_status ON audit_history(status)")
         cursor.execute("CREATE INDEX IF NOT EXISTS idx_audit_timestamp ON audit_history(timestamp DESC)")
         conn.commit()
+    _INITIALIZED_DBS.add(abs_path)
 
 
 def save_audit_record(
@@ -469,6 +478,15 @@ def _resolve_export_records(
     return get_audit_records(limit=1000, db_path=db_path)
 
 
+def _sanitize_csv_cell(val: Any) -> Any:
+    """Prevent spreadsheet formula injection by escaping leading formula triggers."""
+    if not isinstance(val, str) or not val:
+        return val
+    if val[0] in ("=", "+", "-", "@", "\t", "\r") or val.lstrip().startswith(("=", "+", "-", "@")):
+        return f"'{val}"
+    return val
+
+
 def export_audits_csv(
     records: Optional[List[Dict[str, Any]]] = None,
     audit_ids: Optional[List[int]] = None,
@@ -499,13 +517,13 @@ def export_audits_csv(
         unver_c = sum(1 for f in findings if not f.get("is_verified", True))
         writer.writerow([
             r.get("id", ""),
-            r.get("timestamp", ""),
-            r.get("regulation_title", ""),
-            r.get("status", ""),
-            r.get("reason", ""),
-            r.get("recommended_action", ""),
-            r.get("model_used", ""),
-            sources_str,
+            _sanitize_csv_cell(r.get("timestamp", "")),
+            _sanitize_csv_cell(r.get("regulation_title", "")),
+            _sanitize_csv_cell(r.get("status", "")),
+            _sanitize_csv_cell(r.get("reason", "")),
+            _sanitize_csv_cell(r.get("recommended_action", "")),
+            _sanitize_csv_cell(r.get("model_used", "")),
+            _sanitize_csv_cell(sources_str),
             ver_c,
             unver_c,
             r.get("execution_time_seconds", 0.0),

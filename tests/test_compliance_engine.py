@@ -612,6 +612,18 @@ class TestComplianceEngine(unittest.TestCase):
         finally:
             shutil.rmtree(temp_dir, ignore_errors=True)
 
+    def test_ollama_url_validation(self):
+        """Regression test: block invalid/non-HTTP Ollama endpoints safely."""
+        import compliance_core
+
+        self.assertTrue(compliance_core.validate_ollama_url("http://localhost:11434")[0])
+        self.assertTrue(compliance_core.validate_ollama_url("https://127.0.0.1:11434")[0])
+        self.assertFalse(compliance_core.validate_ollama_url("file:///etc/passwd")[0])
+        self.assertFalse(compliance_core.validate_ollama_url("   ")[0])
+        self.assertEqual(compliance_core.probe_ollama_status("file:///etc/passwd", "qwen3:8b"), (False, False, []))
+        with self.assertRaises(ValueError):
+            compliance_core.build_ollama_llm("qwen3:8b", "ftp://localhost:11434")
+
 
 if __name__ == "__main__":
     unittest.main()

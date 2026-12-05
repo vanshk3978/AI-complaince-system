@@ -124,6 +124,20 @@ class TestAuditDB(unittest.TestCase):
         self.assertEqual(len(parsed), 1)
         self.assertEqual(parsed[0]["regulation_title"], "Export Test")
 
+    def test_csv_formula_injection_sanitization(self):
+        audit_db.save_audit_record(
+            regulation_text="Formula injection payload",
+            status="NON_COMPLIANT",
+            reason="+SUM(A1:A2)",
+            recommended_action="-cmd|'/C calc'!A0",
+            regulation_title="=HYPERLINK(\"http://evil\",\"click\")",
+            db_path=self.db_path,
+        )
+        csv_data = audit_db.export_audits_csv(db_path=self.db_path)
+        self.assertIn("'=HYPERLINK", csv_data)
+        self.assertIn("'+SUM(A1:A2)", csv_data)
+        self.assertIn("'-cmd", csv_data)
+
     def test_export_pdf(self):
         audit_id = audit_db.save_audit_record(
             regulation_text="PDF export regulation test",
