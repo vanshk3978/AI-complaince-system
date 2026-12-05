@@ -786,79 +786,82 @@ def seed_mock_history_if_empty(db_path: Optional[str] = None):
         if row and row["cnt"] > 0:
             return  # Already has records
 
-    # Seed 3 realistic audits matching the pre-loaded policies
+    # Seed 3 realistic audits matching verbatim text inside ./policies/
     sample_1 = {
         "regulation_title": "Digital Privacy Act of 2026 - Right to Be Forgotten",
-        "regulation_text": "Section 4.1: Right to Be Forgotten\nAll businesses operating within this jurisdiction must completely and permanently delete all personal data of a user within 30 days of receiving a deletion request.",
+        "regulation_text": "Section 4.1: Right to Be Forgotten\nAll businesses operating within this jurisdiction must completely and permanently delete all personal data of a user within 30 calendar days of receiving a deletion request or account closure.",
         "status": "NON_COMPLIANT",
-        "reason": "Internal Data Retention Policy soft-deletes and archives user personal data for 12 months, in direct conflict with the 30-day permanent deletion mandate.",
+        "reason": "Internal Data Retention Policy deletes post-termination Customer PII within 90 days of account closure and allows 30 business days for erasure requests, conflicting with a 30-calendar-day mandate.",
         "findings": [
             {
                 "source_document": "POL-001-data-retention.txt",
-                "exact_quotation": "data will be soft-deleted and archived for 12 months in our secondary database backup before permanent purging",
+                "exact_quotation": "Customer PII (names, emails, billing addresses) shall be deleted within 90 days of account closure.",
                 "regulatory_provision": "Section 4.1: Right to Be Forgotten",
-                "discrepancy": "Policy specifies a 12-month archive retention period instead of the legally required 30-day permanent destruction.",
-                "recommended_action": "Amend data deletion workflow to trigger cryptographic erasure or permanent purge within 30 calendar days.",
+                "discrepancy": "Policy allows up to 90 days post-account-closure instead of permanent deletion within 30 calendar days.",
+                "recommended_action": "Amend Section 2.1 deletion workflow to purge PII within 30 calendar days.",
                 "confidence_assessment": "High certainty based on explicit policy text.",
                 "is_verified": True,
+                "verification_level": "VERIFIED",
                 "verification_note": "Verified verbatim in POL-001-data-retention.txt"
             }
         ],
-        "recommended_action": "Update Section 2 of POL-001-data-retention.txt and configure automated DB purge scripts to run within 30 days.",
-        "model_used": "qwen3:1.7b",
+        "recommended_action": "Update Sections 2.1 and 3.1 of POL-001-data-retention.txt to enforce 30-calendar-day permanent erasure.",
+        "model_used": "qwen3:8b",
         "embedding_model": "BAAI/bge-small-en-v1.5",
         "vector_dim": 384,
-        "chunks_retrieved": 2,
+        "chunks_retrieved": 6,
         "execution_time_seconds": 3.84,
     }
 
     sample_2 = {
         "regulation_title": "EU AI Transparency Act 2025 - Algorithmic Bias Audits",
-        "regulation_text": "Article 14: Automated Decision-Making Systems\nOrganizations deploying high-impact AI models must conduct bias assessments and maintain transparent model cards and decision logs.",
+        "regulation_text": "Article 14: Automated Decision-Making Systems\nOrganizations deploying high-impact AI models must conduct bias assessments and monitor fairness metrics periodically.",
         "status": "COMPLIANT",
-        "reason": "Internal policy POL-002-ai-systems.txt mandates quarterly bias evaluations, model risk classification, and governance oversight, satisfying Article 14 requirements.",
+        "reason": "Internal policy POL-002-ai-systems.txt mandates documented bias assessments and quarterly performance & fairness monitoring.",
         "findings": [
             {
                 "source_document": "POL-002-ai-systems.txt",
-                "exact_quotation": "All production machine learning pipelines undergo quarterly fairness testing and retain audit logging of model decisions.",
+                "exact_quotation": "All production AI models are subject to performance monitoring on a quarterly basis. Metrics include accuracy, fairness indicators, and data drift scores.",
                 "regulatory_provision": "Article 14: Model Governance & Transparency",
                 "discrepancy": "None. Internal policy establishes compliant algorithmic oversight protocols.",
                 "recommended_action": "Continue scheduled quarterly audits and document review cycles.",
                 "confidence_assessment": "High",
                 "is_verified": True,
-                "verification_note": "Verified in POL-002-ai-systems.txt"
+                "verification_level": "VERIFIED",
+                "verification_note": "Verified verbatim in POL-002-ai-systems.txt"
             }
         ],
         "recommended_action": "Maintain existing governance cadence and ensure model registry stays synchronized.",
-        "model_used": "qwen3:1.7b",
+        "model_used": "qwen3:8b",
         "embedding_model": "BAAI/bge-small-en-v1.5",
         "vector_dim": 384,
-        "chunks_retrieved": 2,
+        "chunks_retrieved": 6,
         "execution_time_seconds": 4.12,
     }
 
     sample_3 = {
         "regulation_title": "SOC 2 / ISO 27001 Vendor Access Standard",
-        "regulation_text": "Control CC6.1: Third-Party Access Security\nAll third-party vendors accessing corporate infrastructure must enforce multi-factor authentication (MFA) and undergo annual security reassessments.",
+        "regulation_text": "Control CC6.1: Third-Party Access Security\nAll third-party vendors accessing corporate infrastructure must enforce multi-factor authentication (MFA) and hold SOC 2 Type II or ISO 27001 certification.",
         "status": "COMPLIANT",
-        "reason": "Vendor security policy POL-003-vendor-security.txt enforces mandatory hardware or app-based MFA and annual vendor compliance recertification.",
+        "reason": "Vendor security policy POL-003-vendor-security.txt enforces mandatory MFA for all system access and SOC 2 Type II / ISO 27001 certification.",
         "findings": [
             {
                 "source_document": "POL-003-vendor-security.txt",
-                "exact_quotation": "All external suppliers and contractors require mandatory multi-factor authentication before network perimeter access is granted.",
+                "exact_quotation": "Vendors must use multi-factor authentication (MFA) for all access to Company systems.",
                 "regulatory_provision": "Control CC6.1: Multi-Factor Authentication",
-                "discrepancy": "None. Policy explicitly mandates MFA for all supplier accounts.",
+                "discrepancy": "None. Policy explicitly mandates MFA for vendor access.",
                 "recommended_action": "Conduct scheduled annual SOC 2 vendor questionnaire review.",
                 "confidence_assessment": "High",
                 "is_verified": True,
-                "verification_note": "Verified in POL-003-vendor-security.txt"
+                "verification_level": "VERIFIED",
+                "verification_note": "Verified verbatim in POL-003-vendor-security.txt"
             }
         ],
         "recommended_action": "Maintain vendor tiering matrix and enforce annual MFA audit verification.",
-        "model_used": "qwen3:1.7b",
+        "model_used": "qwen3:8b",
         "embedding_model": "BAAI/bge-small-en-v1.5",
         "vector_dim": 384,
-        "chunks_retrieved": 2,
+        "chunks_retrieved": 6,
         "execution_time_seconds": 3.45,
     }
 

@@ -458,6 +458,54 @@ class TestComplianceEngine(unittest.TestCase):
         self.assertEqual(res[2]["source_document"], "POL-001.txt")
         self.assertEqual(res[2]["attribution_status"], "corrected")
 
+    def test_evidence_verification_topical_and_whitespace_normalization(self):
+        """Regression test: wrapped multiline punctuation quotes verify cleanly; off-topic/missing breach quotes flag."""
+        from types import SimpleNamespace
+        import compliance_core
+
+        nodes = [
+            SimpleNamespace(
+                get_content=lambda: (
+                    "- Incident notification obligation: vendor must notify Acme Corp of any\n"
+                    "  breach involving Company data within 48 hours of discovery.\n"
+                    "3.3 Sub-processor disclosure: Vendors must disclose all sub-processors."
+                ),
+                node=SimpleNamespace(metadata={"file_name": "POL-003.txt"}),
+            )
+        ]
+
+        findings = [
+            # Wrapped bullet & newline quote should verify as VERIFIED cleanly
+            {
+                "source_document": "POL-003.txt",
+                "exact_quotation": "vendor must notify Acme Corp of any breach involving Company data within 48 hours of discovery.",
+                "regulatory_provision": "Vendor Breach SLA",
+                "discrepancy": "48 hours exceeds 12-hour breach notice requirement.",
+            },
+            # Off-topic verbatim quote ("Sub-processor disclosure" cited for MFA requirement) -> downgraded to PARTIAL
+            {
+                "source_document": "POL-003.txt",
+                "exact_quotation": "3.3 Sub-processor disclosure: Vendors must disclose all sub-processors.",
+                "regulatory_provision": "Control PR.AC-03: Supplier Multi-Factor Authentication",
+                "discrepancy": "No MFA requirement configured.",
+            },
+            # Non-compliant finding without quotation or omission language -> UNVERIFIED
+            {
+                "source_document": "POL-003.txt",
+                "exact_quotation": "None",
+                "regulatory_provision": "Encryption Key Escrow",
+                "discrepancy": "Violation detected.",
+            },
+        ]
+
+        res = compliance_core.verify_finding_evidence(findings, nodes, verdict_status="NON_COMPLIANT")
+        self.assertEqual(res[0]["verification_level"], "VERIFIED")
+        self.assertTrue(res[0]["topical_support"])
+        self.assertEqual(res[1]["verification_level"], "PARTIAL")
+        self.assertFalse(res[1]["topical_support"])
+        self.assertEqual(res[2]["verification_level"], "UNVERIFIED")
+        self.assertFalse(res[2]["is_verified"])
+
     def test_pdf_policy_ingestion_extracts_clean_text(self):
         """Regression test: ingesting a .pdf policy indexes extracted text, never raw '%PDF-' bytes."""
         import qdrant_client

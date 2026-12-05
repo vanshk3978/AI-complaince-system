@@ -798,8 +798,45 @@ def _normalize_for_match(text: str) -> str:
 
 
 def _strip_punctuation(text: str) -> str:
-    """Normalize punctuation differences (smart quotes, dashes, commas) for resilient matching."""
-    return re.sub(r"[^a-z0-9\s]", " ", str(text).lower()).strip()
+    """Normalize punctuation and collapse whitespace for resilient verbatim matching."""
+    return " ".join(re.sub(r"[^a-z0-9\s]", " ", str(text).lower()).split())
+
+
+_CLAIM_FILLER_TOKENS = frozenset({
+    "required", "requirement", "requirements", "missing", "lack", "lacks",
+    "address", "addresses", "addressed", "internal", "compliant", "compliance",
+    "non", "violates", "violation", "exceeds", "mandate", "mandates", "directive",
+    "rule", "standard", "clause", "provision", "specific", "mismatch",
+    "vendor", "vendors", "supplier", "suppliers", "customer", "customers",
+    "user", "users", "data", "system", "systems", "corporate", "organization",
+})
+
+_DOMAIN_CONCEPT_GROUPS = (
+    frozenset({"day", "days", "month", "months", "year", "years", "retention", "retain", "retained", "archive", "archived", "delete", "deleted", "deletion", "erasure", "purge", "purging"}),
+    frozenset({"aes", "128", "256", "encrypt", "encrypted", "encryption", "cipher", "kms", "key", "keys", "hsm", "fips", "rotation", "rotated"}),
+    frozenset({"mfa", "factor", "multi", "authentication", "password", "iam", "vpn", "session", "timeout", "credentials"}),
+    frozenset({"soc", "iso", "27001", "certification", "certifications", "audit", "audits", "review", "attestation", "questionnaire"}),
+    frozenset({"ai", "bias", "fairness", "model", "models", "algorithmic", "training", "train", "opt", "consent", "dpa", "human", "oversight"}),
+    frozenset({"breach", "incident", "dpo", "notify", "notification", "hours", "discovery", "authority", "regulatory"}),
+    frozenset({"offboarding", "termination", "revoke", "revoked", "revocation"}),
+    frozenset({"ransomware", "rto", "recovery", "snapshot", "snapshots", "backup", "backups"}),
+)
+
+
+def _extract_concept_buckets(tokens: set[str]) -> set[int]:
+    return {i for i, grp in enumerate(_DOMAIN_CONCEPT_GROUPS) if tokens.intersection(grp)}
+
+
+def _check_claim_topical_support(quote_text: str, claim_text: str) -> bool:
+    """Verify whether cited quotation aligns topically when claim references a concrete compliance domain."""
+    q_tokens = _extract_keywords(quote_text) - _CLAIM_FILLER_TOKENS
+    c_tokens = _extract_keywords(claim_text) - _CLAIM_FILLER_TOKENS
+    c_buckets = _extract_concept_buckets(c_tokens)
+    if not c_buckets or not q_tokens:
+        return True
+    if q_tokens.intersection(c_tokens):
+        return True
+    return bool(_extract_concept_buckets(q_tokens).intersection(c_buckets))
 
 
 NEGATION_TOKENS = frozenset({
@@ -835,14 +872,19 @@ def _find_best_matching_sentence(raw_text: str, quote_tokens: set[str]) -> str:
     return best_sent
 
 
-def verify_finding_evidence(findings: List[dict], retrieved_nodes: List[Any]) -> List[dict]:
+def verify_finding_evidence(
+    findings: List[dict],
+    retrieved_nodes: List[Any],
+    verdict_status: Optional[str] = None,
+) -> List[dict]:
     """Verify every cited finding against retrieved evidence chunks and resolve true source document.
 
     Verification tiers:
-    - VERIFIED: Verbatim or punctuation-normalized substring present in retrieved evidence.
+    - VERIFIED: Verbatim or punctuation-normalized substring present in retrieved evidence with topical support.
     - PARTIAL: Opening 35-char anchor or >=72% meaningful token overlap WITH numeric/date parity
-      AND negation/polarity parity against the closest matching policy sentence.
-    - UNVERIFIED: Quotation absent from chunks, or contains altered numbers/dates or flipped negations.
+      AND negation/polarity parity (or verbatim quote whose topical alignment with the claim is weak).
+    - UNVERIFIED: Quotation absent from chunks, contains altered numbers/dates or flipped negations,
+      or missing quotation on a non-omission NON_COMPLIANT finding.
     """
     node_records = []
     for node in retrieved_nodes:
@@ -859,17 +901,37 @@ def verify_finding_evidence(findings: List[dict], retrieved_nodes: List[Any]) ->
             "numbers": _extract_numbers(raw_text),
         })
 
+    norm_status = str(verdict_status or "").strip().upper()
+    omission_markers = ("not mention", "absent", "omit", "omits", "no clause", "lacks", "does not address", "not include", "missing")
+
     verified_findings: List[dict] = []
     for f in findings:
         f_copy = dict(f)
         quote = f.get("exact_quotation", "") or f.get("conflicting_text", "")
         claimed_doc = f_copy.get("source_document", "Internal Policy Context")
+        claim_text = f"{f.get('regulatory_provision', '')} {f.get('discrepancy', '')}"
 
         if not quote or str(quote).strip().lower() in ("none", "n/a", "no conflict", ""):
-            f_copy["is_verified"] = True
-            f_copy["verification_level"] = "VERIFIED"
-            f_copy["attribution_status"] = "not_applicable"
-            f_copy["verification_note"] = "No specific violation quotation cited."
+            if norm_status == "NON_COMPLIANT":
+                disc_low = str(f.get("discrepancy", "")).lower()
+                if any(m in disc_low for m in omission_markers):
+                    f_copy["is_verified"] = True
+                    f_copy["verification_level"] = "PARTIAL"
+                    f_copy["attribution_status"] = "omission_claim"
+                    f_copy["topical_support"] = True
+                    f_copy["verification_note"] = "Policy omission noted without direct conflicting quotation."
+                else:
+                    f_copy["is_verified"] = False
+                    f_copy["verification_level"] = "UNVERIFIED"
+                    f_copy["attribution_status"] = "missing_quotation"
+                    f_copy["topical_support"] = False
+                    f_copy["verification_note"] = "⚠️ UNVERIFIED: No verbatim quotation cited for NON_COMPLIANT breach."
+            else:
+                f_copy["is_verified"] = True
+                f_copy["verification_level"] = "VERIFIED"
+                f_copy["attribution_status"] = "not_applicable"
+                f_copy["topical_support"] = True
+                f_copy["verification_note"] = "No specific violation quotation cited."
             verified_findings.append(f_copy)
             continue
 
@@ -924,8 +986,13 @@ def verify_finding_evidence(findings: List[dict], retrieved_nodes: List[Any]) ->
 
         # Resolve / validate source_document attribution when matched to a specific file
         attribution_status = "unverified"
+        topical_ok = True
         if match_tier in ("VERIFIED", "PARTIAL"):
             f_copy["is_verified"] = True
+            topical_ok = _check_claim_topical_support(str(quote), claim_text)
+            if not topical_ok and match_tier == "VERIFIED":
+                match_tier = "PARTIAL"
+
             if matched_doc:
                 if not claimed_doc or claimed_doc in ("Internal Policy Context", "N/A", "None", "Policy Context"):
                     f_copy["source_document"] = matched_doc
@@ -939,10 +1006,16 @@ def verify_finding_evidence(findings: List[dict], retrieved_nodes: List[Any]) ->
             else:
                 attribution_status = "confirmed"
 
-            note = "Verified verbatim in retrieved policy context" if match_tier == "VERIFIED" else "Partially verified in retrieved policy context"
-            f_copy["verification_note"] = f"{note} ({matched_doc})." if matched_doc else f"{note}."
+            if not topical_ok:
+                f_copy["verification_note"] = (
+                    f"⚠ Verbatim match in {matched_doc or 'policy context'}, but weak topical relevance to cited provision."
+                )
+            else:
+                note = "Verified verbatim in retrieved policy context" if match_tier == "VERIFIED" else "Partially verified in retrieved policy context"
+                f_copy["verification_note"] = f"{note} ({matched_doc})." if matched_doc else f"{note}."
         else:
             f_copy["is_verified"] = False
+            topical_ok = False
             if conflict_reason:
                 f_copy["verification_note"] = f"⚠️ UNVERIFIED: {conflict_reason}"
             else:
@@ -950,6 +1023,7 @@ def verify_finding_evidence(findings: List[dict], retrieved_nodes: List[Any]) ->
 
         f_copy["verification_level"] = match_tier
         f_copy["attribution_status"] = attribution_status
+        f_copy["topical_support"] = topical_ok
         verified_findings.append(f_copy)
 
     return verified_findings
@@ -1075,7 +1149,11 @@ class ComplianceAuditEngine:
             ).strip()
         retrieval_stats["done_reason"] = done_reason
         retrieval_stats["output_truncated"] = done_reason == "length"
-        verified_findings = verify_finding_evidence(structured_res.get("findings", []), retrieved_nodes)
+        verified_findings = verify_finding_evidence(
+            structured_res.get("findings", []),
+            retrieved_nodes,
+            verdict_status=structured_res.get("status"),
+        )
         evidence_summary = summarize_evidence_quality(verified_findings)
         t_parse = time.perf_counter() - t_parse_start
 
