@@ -9,6 +9,7 @@ Enterprise Midnight Intelligence interface built over the consolidated, 100% off
 
 import io
 import os
+import re
 import html
 from datetime import datetime
 from typing import Any, Dict, List, Optional
@@ -2185,6 +2186,17 @@ def render_advanced_analytics():
 
 # --- Workspace 5: ⇄ Regulatory Drift / Policy Changes ---
 
+def _latest_benchmark_audit(all_records: List[Dict[str, Any]], info: Dict[str, Any]) -> Optional[Dict[str, Any]]:
+    """Return latest persisted audit matching a tracked regulatory benchmark."""
+    bid_tokens = info["benchmark_id"].replace("_", " ").split()[:2]
+    full_title = info["title"].lower()
+    for r in all_records:
+        title_l = (r.get("regulation_title") or "").lower()
+        if full_title in title_l or all(tok in title_l for tok in bid_tokens):
+            return r
+    return None
+
+
 def render_beginner_drift(
     selected_embed: str,
     selected_llm: str,
@@ -2205,13 +2217,8 @@ def render_beginner_drift(
 
     st.markdown("#### Key Regulatory Updates Monitored")
     cols = st.columns(len(DRIFT_PRESETS))
-    for col, (label, info) in zip(cols, DRIFT_PRESETS.items()):
-        matching = [
-            r for r in all_records
-            if info["title"].lower() in (r.get("regulation_title") or "").lower()
-            or label.split("(")[0].strip().lower() in (r.get("regulation_title") or "").lower()
-        ]
-        latest = matching[0] if matching else None
+    for col, (_label, info) in zip(cols, DRIFT_PRESETS.items()):
+        latest = _latest_benchmark_audit(all_records, info)
         if not latest:
             attn_pill = '<span class="mi-pill mi-pill-info">◎ Not Checked Yet</span>'
         elif latest["status"] == "NON_COMPLIANT":
@@ -2322,14 +2329,8 @@ def render_advanced_drift(
     # Benchmark Cards showing real observed status from audit_history.db
     st.markdown("#### Active Regulatory Benchmarks")
     b_cols = st.columns(len(DRIFT_PRESETS))
-    for col, (label, info) in zip(b_cols, DRIFT_PRESETS.items()):
-        # Look up latest matching audit record by title or benchmark text snippet (no fabricated states!)
-        matching = [
-            r for r in all_records
-            if info["title"].lower() in (r.get("regulation_title") or "").lower()
-            or label.split("(")[0].strip().lower() in (r.get("regulation_title") or "").lower()
-        ]
-        latest = matching[0] if matching else None
+    for col, (_label, info) in zip(b_cols, DRIFT_PRESETS.items()):
+        latest = _latest_benchmark_audit(all_records, info)
         drift_badge = _status_pill_html(latest["status"]) if latest else '<span class="mi-pill mi-pill-cyan">◎ UNTESTED</span>'
         with col:
             with st.container(border=True):
@@ -2418,7 +2419,10 @@ def render_advanced_drift(
                 render_unified_export_bar(scope="single", audit_id=res["audit_id"], key_prefix=f"drift_exp_{res['audit_id']}")
 
     # Historical Drift Records Table
-    drift_hist = [r for r in all_records if "drift" in (r.get("regulation_title") or "").lower() or "act" in (r.get("regulation_title") or "").lower()]
+    drift_hist = [
+        r for r in all_records
+        if re.search(r"\b(drift|digital privacy|eu ai|nist csf)\b", (r.get("regulation_title") or "").lower())
+    ]
     if drift_hist:
         with st.expander(f"Historical Drift Evaluations ({len(drift_hist)} records)", expanded=False):
             st.dataframe(
