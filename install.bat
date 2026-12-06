@@ -3,6 +3,7 @@ setlocal EnableExtensions
 
 rem ============================================================================
 rem AI Compliance & Policy Drift Monitor - Automated First-Time Setup Installer
+rem Covers ALL required software, runtimes, packages, local AI models & caches.
 rem Preserves existing .env, start_app.bat, policies, Qdrant vectors, and DB.
 rem ============================================================================
 
@@ -13,66 +14,159 @@ set "NO_PAUSE=0"
 if /i "%~1"=="--no-pause" set "NO_PAUSE=1"
 
 set "PYTHON_STATUS=PENDING"
+set "RUNTIME_STATUS=PENDING"
 set "DEPS_STATUS=PENDING"
 set "ENV_STATUS=PENDING"
 set "OLLAMA_STATUS=PENDING"
 set "QWEN_STATUS=PENDING"
 set "EMBED_STATUS=PENDING"
+set "TOKENIZER_STATUS=PENDING"
 set "DB_STATUS=PENDING"
 
 echo.
 echo ============================================================================
-echo   AI Compliance ^& Policy Drift Monitor - Automated Installer
+echo   AI Compliance ^& Policy Drift Monitor - Complete Windows Installer
 echo ============================================================================
 echo   Workspace: "%CD%"
 echo.
 
 rem ----------------------------------------------------------------------------
-rem 1. PYTHON & VIRTUAL ENVIRONMENT SETUP
+rem 1. PYTHON SETUP (Python 3.9+ / official Python 3.11.9 64-bit Windows)
 rem ----------------------------------------------------------------------------
-echo [1/6] Checking Python installation and virtual environment...
+echo [1/7] Checking Python installation ^(3.9+ required^)...
 
-set "SYS_PYTHON="
-set "PY_VER="
+call :FIND_PYTHON
+if defined SYS_PYTHON goto :PYTHON_FOUND
 
-for /f "usebackq delims=" %%I in (`py -3 -B -c "import sys; print(sys.executable)" 2^>nul`) do (
-    if not defined SYS_PYTHON set "SYS_PYTHON=%%I"
-)
-
-if not defined SYS_PYTHON (
-    for /f "usebackq delims=" %%I in (`python -B -c "import sys; print(sys.executable)" 2^>nul`) do (
-        if not defined SYS_PYTHON set "SYS_PYTHON=%%I"
-    )
-)
-
-if not defined SYS_PYTHON (
-    set "PYTHON_STATUS=ERROR: Python 3.9+ is not installed or not on PATH"
-    echo [ERROR] Python 3.9 or higher was not found on this computer.
-    echo         Please install official Python 3.11+ for Windows from:
-    echo         https://www.python.org/downloads/windows/
-    echo         Make sure to check "Add python.exe to PATH" during installation.
-    goto :FAIL
-)
-
-set "PY_VER_FILE=%TEMP%\acm_py_ver.txt"
-if exist "%PY_VER_FILE%" del /f /q "%PY_VER_FILE%" >nul 2>&1
-"%SYS_PYTHON%" -B -c "import sys; v=sys.version_info; open(sys.argv[1],'w',encoding='utf-8').write(f'{v.major}.{v.minor}.{v.micro}')" "%PY_VER_FILE%" >nul 2>&1
-if exist "%PY_VER_FILE%" (
-    set /p PY_VER=<"%PY_VER_FILE%"
-    del /f /q "%PY_VER_FILE%" >nul 2>&1
-)
-
-"%SYS_PYTHON%" -B -c "import sys; v=sys.version_info; sys.exit(0 if (v.major==3 and v.minor>=9) else 1)" >nul 2>&1
+echo [!] Python 3.9 or higher was not found on this computer.
+echo [INFO] Official Windows installer: python-3.11.9-amd64.exe
+set "PY_INSTALLER_URL=https://www.python.org/ftp/python/3.11.9/python-3.11.9-amd64.exe"
+set "PY_INSTALLER_PATH=%TEMP%\python-3.11.9-amd64.exe"
+call :DOWNLOAD_FILE "%PY_INSTALLER_URL%" "%PY_INSTALLER_PATH%"
 if errorlevel 1 (
-    set "PYTHON_STATUS=ERROR: Incompatible Python %PY_VER% (requires Python 3.9+)"
-    echo [ERROR] Detected Python %PY_VER% at "%SYS_PYTHON%".
-    echo         This project requires Python 3.9 or newer ^(recommended: 3.10 - 3.12^).
-    echo         Download official Python from https://www.python.org/downloads/windows/
+    set "PYTHON_STATUS=ERROR: Failed to download Python 3.11.9 installer"
+    echo [ERROR] Could not download Python from %PY_INSTALLER_URL%.
+    echo         Download manually from https://www.python.org/downloads/windows/ and check "Add python.exe to PATH".
     goto :FAIL
 )
 
+echo.
+echo [CONFIRM] Downloaded Python installer to: "%PY_INSTALLER_PATH%"
+set "RUN_PY_EXEC="
+set /p "RUN_PY_EXEC=Run Python 3.11.9 installer now? (Check 'Add python.exe to PATH') [Y/N]: "
+if /i "%RUN_PY_EXEC%"=="y" goto :EXEC_PY_INSTALLER
+if /i "%RUN_PY_EXEC%"=="yes" goto :EXEC_PY_INSTALLER
+
+set "PYTHON_STATUS=CANCELLED (Python installer execution declined)"
+echo [INFO] Python installation declined. Run "%PY_INSTALLER_PATH%" manually, then re-run install.bat.
+goto :FAIL
+
+:EXEC_PY_INSTALLER
+echo [INFO] Launching Python 3.11.9 installer... Complete setup and return here.
+start "" /wait "%PY_INSTALLER_PATH%" PrependPath=1 Include_pip=1 Include_test=0
+del /f /q "%PY_INSTALLER_PATH%" >nul 2>&1
+
+call :FIND_PYTHON
+if not defined SYS_PYTHON (
+    set "PYTHON_STATUS=ERROR: Compatible Python 3.9+ not found after setup"
+    echo [ERROR] Compatible Python was still not detected. Open a new terminal and re-run install.bat.
+    goto :FAIL
+)
+
+:PYTHON_FOUND
 set "PYTHON_STATUS=OK (Python %PY_VER%)"
-echo [OK] Compatible Python detected: %PY_VER%
+echo [OK] Compatible Python detected: %PY_VER% ^("%SYS_PYTHON%"^)
+
+rem ----------------------------------------------------------------------------
+rem 2. WINDOWS NATIVE RUNTIMES (VC++ 2015-2022 x64 & Microsoft Edge WebView2)
+rem ----------------------------------------------------------------------------
+:STEP_RUNTIMES
+echo.
+echo [2/7] Checking Windows runtimes ^(VC++ Redistributable x64 ^& Edge WebView2^)...
+
+set "VC_OK=0"
+if exist "%SystemRoot%\System32\vcruntime140.dll" if exist "%SystemRoot%\System32\vcruntime140_1.dll" set "VC_OK=1"
+if "%VC_OK%"=="1" goto :CHECK_WEBVIEW2
+
+echo [!] Microsoft Visual C++ 2015-2022 Redistributable ^(x64^) runtime DLLs are missing.
+echo     PyTorch and tokenizers require vcruntime140.dll and vcruntime140_1.dll.
+set "VC_URL=https://aka.ms/vs/17/release/vc_redist.x64.exe"
+set "VC_PATH=%TEMP%\vc_redist.x64.exe"
+call :DOWNLOAD_FILE "%VC_URL%" "%VC_PATH%"
+if errorlevel 1 (
+    set "RUNTIME_STATUS=ERROR: Failed to download Microsoft VC++ Redistributable x64"
+    echo [ERROR] Could not download VC++ Redistributable from %VC_URL%.
+    goto :FAIL
+)
+
+echo.
+echo [CONFIRM] Downloaded VC++ Redistributable to: "%VC_PATH%"
+set "RUN_VC_EXEC="
+set /p "RUN_VC_EXEC=Install Microsoft Visual C++ 2015-2022 Redistributable (x64) now? [Y/N]: "
+if /i "%RUN_VC_EXEC%"=="y" goto :EXEC_VC_INSTALLER
+if /i "%RUN_VC_EXEC%"=="yes" goto :EXEC_VC_INSTALLER
+
+set "RUNTIME_STATUS=CANCELLED (VC++ Redistributable declined)"
+echo [INFO] Installation declined. Run "%VC_PATH%" manually, then re-run install.bat.
+goto :FAIL
+
+:EXEC_VC_INSTALLER
+echo [INFO] Installing Microsoft VC++ Redistributable ^(x64^)...
+start "" /wait "%VC_PATH%" /install /passive /norestart
+del /f /q "%VC_PATH%" >nul 2>&1
+if exist "%SystemRoot%\System32\vcruntime140.dll" if exist "%SystemRoot%\System32\vcruntime140_1.dll" set "VC_OK=1"
+if not "%VC_OK%"=="1" (
+    set "RUNTIME_STATUS=ERROR: VC++ runtime DLLs still missing after install"
+    echo [ERROR] VC++ Redistributable installation did not complete or needs a reboot.
+    goto :FAIL
+)
+echo [OK] Microsoft VC++ Redistributable ^(x64^) installed.
+
+:CHECK_WEBVIEW2
+set "WV2_OK=0"
+reg query "HKLM\SOFTWARE\WOW6432Node\Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}" /v pv >nul 2>&1 && set "WV2_OK=1"
+if "%WV2_OK%"=="0" reg query "HKLM\SOFTWARE\Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}" /v pv >nul 2>&1 && set "WV2_OK=1"
+if "%WV2_OK%"=="0" reg query "HKCU\Software\Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}" /v pv >nul 2>&1 && set "WV2_OK=1"
+
+if "%WV2_OK%"=="1" (
+    echo [OK] Windows runtimes verified ^(VC++ x64 ^& Microsoft Edge WebView2^).
+    set "RUNTIME_STATUS=OK (VC++ x64 and Edge WebView2 available)"
+    goto :STEP_VENV
+)
+
+echo [!] Microsoft Edge WebView2 Runtime was not found ^(used for the native desktop window^).
+set "WV2_URL=https://go.microsoft.com/fwlink/p/?LinkId=2124703"
+set "WV2_PATH=%TEMP%\MicrosoftEdgeWebview2Setup.exe"
+call :DOWNLOAD_FILE "%WV2_URL%" "%WV2_PATH%"
+if errorlevel 1 (
+    echo [WARN] Could not download WebView2 bootstrapper. desktop_app.py will fall back to Edge/Chrome app mode.
+    set "RUNTIME_STATUS=OK (VC++ x64 verified; WebView2 skipped/fallback)"
+    goto :STEP_VENV
+)
+
+echo.
+set "RUN_WV2_EXEC="
+set /p "RUN_WV2_EXEC=Install Microsoft Edge WebView2 Runtime for native desktop window? [Y/N]: "
+if /i "%RUN_WV2_EXEC%"=="y" goto :EXEC_WV2_INSTALLER
+if /i "%RUN_WV2_EXEC%"=="yes" goto :EXEC_WV2_INSTALLER
+
+echo [WARN] Skipped WebView2 install; desktop_app.py will use standalone browser app fallback.
+set "RUNTIME_STATUS=OK (VC++ x64 verified; WebView2 skipped)"
+goto :STEP_VENV
+
+:EXEC_WV2_INSTALLER
+echo [INFO] Installing Microsoft Edge WebView2 Runtime...
+start "" /wait "%WV2_PATH%" /install
+del /f /q "%WV2_PATH%" >nul 2>&1
+set "RUNTIME_STATUS=OK (VC++ x64 and WebView2 setup complete)"
+echo [OK] Windows runtimes setup complete.
+
+rem ----------------------------------------------------------------------------
+rem 3. VIRTUAL ENVIRONMENT & PYTHON PACKAGES (requirements.txt)
+rem ----------------------------------------------------------------------------
+:STEP_VENV
+echo.
+echo [3/7] Checking virtual environment ^(venv^) and Python packages...
 
 if exist "venv\Scripts\python.exe" goto :VENV_CHECK_EXISTING
 echo [INFO] Creating virtual environment in "venv"...
@@ -131,32 +225,41 @@ goto :FAIL
 if "%DEPS_SATISFIED%"=="1" (
     echo [SKIP] Dependencies from requirements.txt are already satisfied. Skipping reinstallation.
     set "DEPS_STATUS=OK (already satisfied; skipped reinstallation)"
-    goto :STEP_ENV
+    goto :VERIFY_IMPORTS
 )
 
 echo [INFO] Installing dependencies from requirements.txt...
 "%VENV_PY%" -m pip install -r requirements.txt --disable-pip-version-check
 if errorlevel 1 (
     set "DEPS_STATUS=ERROR: pip install -r requirements.txt failed"
-    echo [ERROR] Package installation failed. Check internet connectivity, disk space, and Python build tools.
-    goto :FAIL
-)
-
-"%VENV_PY%" -B -c "import sys, importlib.metadata as md; from pip._vendor.packaging.requirements import Requirement; from pip._vendor.packaging.version import Version; from pip._vendor.packaging.utils import canonicalize_name; inst={canonicalize_name(d.metadata['Name']): Version(d.version) for d in md.distributions() if d.metadata.get('Name')}; reqs=[Requirement(l.split('#',1)[0].strip()) for l in open('requirements.txt',encoding='utf-8') if l.split('#',1)[0].strip()]; missing=[str(r) for r in reqs if canonicalize_name(r.name) not in inst or not r.specifier.contains(inst[canonicalize_name(r.name)], prereleases=True)]; sys.exit(2 if missing else 0)"
-if errorlevel 1 (
-    set "DEPS_STATUS=ERROR: Some packages failed post-install verification"
-    echo [ERROR] Some requirements in requirements.txt are still missing or incompatible after installation.
+    echo [ERROR] Package installation failed. Check internet connectivity, disk space, and VC++ runtimes.
     goto :FAIL
 )
 set "DEPS_STATUS=OK (installed from requirements.txt)"
-echo [OK] All dependencies installed cleanly.
+
+:VERIFY_IMPORTS
+"%VENV_PY%" -B -c "import sys, importlib.metadata as md; from pip._vendor.packaging.requirements import Requirement; from pip._vendor.packaging.version import Version; from pip._vendor.packaging.utils import canonicalize_name; inst={canonicalize_name(d.metadata['Name']): Version(d.version) for d in md.distributions() if d.metadata.get('Name')}; reqs=[Requirement(l.split('#',1)[0].strip()) for l in open('requirements.txt',encoding='utf-8') if l.split('#',1)[0].strip()]; missing=[str(r) for r in reqs if canonicalize_name(r.name) not in inst or not r.specifier.contains(inst[canonicalize_name(r.name)], prereleases=True)]; sys.exit(2 if missing else 0)"
+if errorlevel 1 (
+    set "DEPS_STATUS=ERROR: Some packages failed post-install verification"
+    echo [ERROR] Some requirements in requirements.txt are still missing or incompatible.
+    goto :FAIL
+)
+
+echo [INFO] Verifying core application modules and packages...
+"%VENV_PY%" -B -c "import importlib.util; missing=[m for m in ('torch','torchvision','streamlit','altair','pandas','qdrant_client','pypdf','reportlab','dotenv','tiktoken','webview','llama_index.core','llama_index.llms.ollama','llama_index.embeddings.huggingface','llama_index.vector_stores.qdrant') if importlib.util.find_spec(m) is None]; assert not missing, f'Missing specs: {missing}'; import torch, streamlit, pypdf, reportlab, qdrant_client, dotenv, tiktoken, webview, audit_db, compliance_core, ui_theme, desktop_app"
+if errorlevel 1 (
+    set "DEPS_STATUS=ERROR: Core module import check failed"
+    echo [ERROR] One or more Python/DLL modules failed to import ^(verify VC++ x64 runtime and requirements^).
+    goto :FAIL
+)
+echo [OK] All Python packages and app modules verified.
 
 rem ----------------------------------------------------------------------------
-rem 2. ENVIRONMENT SETUP (.env)
+rem 4. ENVIRONMENT SETUP (.env)
 rem ----------------------------------------------------------------------------
 :STEP_ENV
 echo.
-echo [2/6] Checking environment configuration (.env)...
+echo [4/7] Checking environment configuration ^(.env^)...
 
 if exist ".env" (
     echo [OK] Existing .env found. Preserving all existing configuration.
@@ -180,11 +283,11 @@ echo [OK] Created .env from .env.example.
 set "ENV_STATUS=OK (created from .env.example)"
 
 rem ----------------------------------------------------------------------------
-rem 3. OLLAMA SETUP
+rem 5. OLLAMA SETUP
 rem ----------------------------------------------------------------------------
 :STEP_OLLAMA
 echo.
-echo [3/6] Checking Ollama installation and background service...
+echo [5/7] Checking Ollama installation and background service...
 
 set "OLLAMA_CMD="
 call :FIND_OLLAMA
@@ -201,32 +304,11 @@ if errorlevel 1 (
 
 set "OLLAMA_INSTALLER_URL=https://ollama.com/download/OllamaSetup.exe"
 set "OLLAMA_INSTALLER_PATH=%TEMP%\OllamaSetup.exe"
-if exist "%OLLAMA_INSTALLER_PATH%" del /f /q "%OLLAMA_INSTALLER_PATH%" >nul 2>&1
-echo [INFO] Downloading official Windows installer from:
-echo        %OLLAMA_INSTALLER_URL%
-
-where curl.exe >nul 2>&1
-if errorlevel 1 goto :DOWNLOAD_OLLAMA_PS
-curl.exe -fL --progress-bar --connect-timeout 20 -o "%OLLAMA_INSTALLER_PATH%" "%OLLAMA_INSTALLER_URL%"
-if not errorlevel 1 goto :VERIFY_OLLAMA_INSTALLER
-
-:DOWNLOAD_OLLAMA_PS
-echo [INFO] Retrying installer download via PowerShell...
-powershell -NoProfile -ExecutionPolicy Bypass -Command "[Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12; Invoke-WebRequest -Uri '%OLLAMA_INSTALLER_URL%' -OutFile '%OLLAMA_INSTALLER_PATH%'"
-
-:VERIFY_OLLAMA_INSTALLER
-if not exist "%OLLAMA_INSTALLER_PATH%" (
+call :DOWNLOAD_FILE "%OLLAMA_INSTALLER_URL%" "%OLLAMA_INSTALLER_PATH%"
+if errorlevel 1 (
     set "OLLAMA_STATUS=ERROR: Failed to download OllamaSetup.exe"
     echo [ERROR] Could not download the official Ollama installer from %OLLAMA_INSTALLER_URL%.
     echo         Check your internet connection or install manually from https://ollama.com/download
-    goto :FAIL
-)
-
-for %%F in ("%OLLAMA_INSTALLER_PATH%") do set "INSTALLER_SIZE=%%~zF"
-if "%INSTALLER_SIZE%"=="0" (
-    del /f /q "%OLLAMA_INSTALLER_PATH%" >nul 2>&1
-    set "OLLAMA_STATUS=ERROR: Downloaded OllamaSetup.exe was empty"
-    echo [ERROR] Downloaded installer is empty ^(0 bytes^). Check network/proxy and retry.
     goto :FAIL
 )
 
@@ -262,7 +344,7 @@ echo [OK] Ollama executable found: "%OLLAMA_CMD%"
 if not errorlevel 1 (
     echo [OK] Ollama background service is already running.
     set "OLLAMA_STATUS=OK (installed and active)"
-    goto :STEP_QWEN
+    goto :STEP_MODELS
 )
 
 echo [INFO] Ollama service is not running. Starting "ollama serve" in background...
@@ -271,7 +353,6 @@ echo [INFO] Ollama service is not running. Starting "ollama serve" in background
 set "OLLAMA_UP=0"
 for /L %%W in (1,1,15) do call :WAIT_OLLAMA_STEP
 
-:OLLAMA_STARTED_CHECK
 if not "%OLLAMA_UP%"=="1" (
     set "OLLAMA_STATUS=ERROR: Ollama installed but service did not respond on port 11434"
     echo [ERROR] Ollama service failed to start on http://127.0.0.1:11434.
@@ -283,96 +364,91 @@ echo [OK] Ollama service started and reachable on http://127.0.0.1:11434.
 set "OLLAMA_STATUS=OK (installed and started)"
 
 rem ----------------------------------------------------------------------------
-rem 4. AI MODEL SETUP (qwen3:8b)
+rem 6. LOCAL AI MODELS & OFFLINE CACHES (qwen3:8b, BGE-small, tiktoken)
 rem ----------------------------------------------------------------------------
-:STEP_QWEN
+:STEP_MODELS
 echo.
-echo [4/6] Checking local LLM model (qwen3:8b)...
+echo [6/7] Checking local AI models and offline tokenizer caches...
 
-"%VENV_PY%" -B -c "import json, sys, urllib.request; data=json.loads(urllib.request.urlopen('http://127.0.0.1:11434/api/tags', timeout=3.0).read().decode('utf-8')); names=[m.get('name','') for m in data.get('models',[])]; sys.exit(0 if 'qwen3:8b' in names else 2)" >nul 2>&1
+set "TARGET_LLM=qwen3:8b"
+set "TARGET_EMBED=BAAI/bge-small-en-v1.5"
+set "CFG_TMP=%TEMP%\acm_model_cfg.txt"
+if exist "%CFG_TMP%" del /f /q "%CFG_TMP%" >nul 2>&1
+"%VENV_PY%" -B -c "import sys; from dotenv import dotenv_values; c=dotenv_values('.env'); open(sys.argv[1],'w',encoding='utf-8').write((c.get('OLLAMA_MODEL') or 'qwen3:8b').strip() + '\n' + (c.get('EMBEDDING_MODEL') or 'BAAI/bge-small-en-v1.5').strip())" "%CFG_TMP%" >nul 2>&1
+if exist "%CFG_TMP%" (
+    for /f "usebackq tokens=1* delims=:" %%A in (`findstr /n "^" "%CFG_TMP%"`) do (
+        if "%%A"=="1" if not "%%B"=="" set "TARGET_LLM=%%B"
+        if "%%A"=="2" if not "%%B"=="" set "TARGET_EMBED=%%B"
+    )
+    del /f /q "%CFG_TMP%" >nul 2>&1
+)
+
+"%VENV_PY%" -B -c "import json, sys, urllib.request; target=sys.argv[1].lower(); data=json.loads(urllib.request.urlopen('http://127.0.0.1:11434/api/tags', timeout=3.0).read().decode('utf-8')); names=[str(m.get('name','')).lower() for m in data.get('models',[])]; sys.exit(0 if (target in names or target+':latest' in names) else 2)" "%TARGET_LLM%" >nul 2>&1
 if not errorlevel 1 (
-    echo [SKIP] Model "qwen3:8b" is already available in Ollama. Skipping download.
-    set "QWEN_STATUS=OK (already available: qwen3:8b)"
+    echo [SKIP] Model "%TARGET_LLM%" is already available in Ollama. Skipping download.
+    set "QWEN_STATUS=OK (already available: %TARGET_LLM%)"
     goto :STEP_EMBED
 )
 
-echo [!] Model "qwen3:8b" was not found locally.
+echo [!] Model "%TARGET_LLM%" was not found locally. Checking disk space...
 set "OLLAMA_DISK_TARGET=%USERPROFILE%\.ollama"
 if defined OLLAMA_MODELS set "OLLAMA_DISK_TARGET=%OLLAMA_MODELS%"
 "%VENV_PY%" -B -c "import pathlib, shutil, sys; cand=pathlib.Path(sys.argv[1]).resolve(); target=next((p for p in [cand]+list(cand.parents) if p.exists()), pathlib.Path.cwd()); free_gb=shutil.disk_usage(str(target)).free/(1024**3); req_gb=float(sys.argv[2]); print(f'Free space at {target}: {free_gb:.2f} GB (required >= {req_gb:.1f} GB)'); sys.exit(0 if free_gb>=req_gb else 1)" "%OLLAMA_DISK_TARGET%" "6.5"
 if errorlevel 1 (
-    set "QWEN_STATUS=ERROR: Insufficient disk space for qwen3:8b (~5.2 GB + temp buffer)"
-    echo [ERROR] Insufficient disk space to download qwen3:8b ^(need at least 6.5 GB free^).
+    set "QWEN_STATUS=ERROR: Insufficient disk space for %TARGET_LLM% (~5.2 GB + temp buffer)"
+    echo [ERROR] Insufficient disk space to download %TARGET_LLM% ^(need at least 6.5 GB free^).
     goto :FAIL
 )
 
-echo.
-set "PULL_QWEN="
-set /p "PULL_QWEN=Model qwen3:8b (~5.2 GB) is missing. Download it now via Ollama? [Y/N]: "
-if /i "%PULL_QWEN%"=="y" goto :PULL_QWEN_EXEC
-if /i "%PULL_QWEN%"=="yes" goto :PULL_QWEN_EXEC
-
-set "QWEN_STATUS=CANCELLED (qwen3:8b download declined by user)"
-echo [INFO] Download of qwen3:8b cancelled. Run "ollama pull qwen3:8b" or re-run install.bat later.
-goto :FAIL
-
-:PULL_QWEN_EXEC
-echo [INFO] Pulling qwen3:8b ^(progress will be shown below^)...
-"%OLLAMA_CMD%" pull qwen3:8b
+echo [INFO] Pulling %TARGET_LLM% automatically via Ollama ^(progress shown below^)...
+"%OLLAMA_CMD%" pull "%TARGET_LLM%"
 if not errorlevel 1 goto :QWEN_VERIFY
 
 "%VENV_PY%" -B -c "import pathlib, shutil, sys; cand=pathlib.Path(sys.argv[1]).resolve(); target=next((p for p in [cand]+list(cand.parents) if p.exists()), pathlib.Path.cwd()); sys.exit(0 if shutil.disk_usage(str(target)).free/(1024**3)>=1.0 else 1)" "%OLLAMA_DISK_TARGET%" >nul 2>&1
 if errorlevel 1 (
-    set "QWEN_STATUS=ERROR: Insufficient disk space while pulling qwen3:8b"
+    set "QWEN_STATUS=ERROR: Insufficient disk space while pulling %TARGET_LLM%"
     echo [ERROR] Model download failed because disk space ran low during download.
 ) else (
-    set "QWEN_STATUS=ERROR: Network or Ollama registry failure pulling qwen3:8b"
-    echo [ERROR] Failed to pull qwen3:8b. Check your internet connection and Ollama service, then retry.
+    set "QWEN_STATUS=ERROR: Network or Ollama registry failure pulling %TARGET_LLM%"
+    echo [ERROR] Failed to pull %TARGET_LLM%. Check your internet connection and Ollama service, then retry.
 )
 goto :FAIL
 
 :QWEN_VERIFY
-"%VENV_PY%" -B -c "import json, sys, urllib.request; data=json.loads(urllib.request.urlopen('http://127.0.0.1:11434/api/tags', timeout=3.0).read().decode('utf-8')); names=[m.get('name','') for m in data.get('models',[])]; sys.exit(0 if 'qwen3:8b' in names else 1)" >nul 2>&1
+"%VENV_PY%" -B -c "import json, sys, urllib.request; target=sys.argv[1].lower(); data=json.loads(urllib.request.urlopen('http://127.0.0.1:11434/api/tags', timeout=3.0).read().decode('utf-8')); names=[str(m.get('name','')).lower() for m in data.get('models',[])]; sys.exit(0 if (target in names or target+':latest' in names) else 1)" "%TARGET_LLM%" >nul 2>&1
 if errorlevel 1 (
-    set "QWEN_STATUS=ERROR: qwen3:8b did not verify after pull"
-    echo [ERROR] Download completed, but qwen3:8b was not found in Ollama's local model list.
+    set "QWEN_STATUS=ERROR: %TARGET_LLM% did not verify after pull"
+    echo [ERROR] Download completed, but %TARGET_LLM% was not found in Ollama's local model list.
     goto :FAIL
 )
+echo [OK] Model "%TARGET_LLM%" downloaded and verified successfully.
+set "QWEN_STATUS=OK (downloaded and verified: %TARGET_LLM%)"
 
-echo [OK] Model "qwen3:8b" downloaded and verified successfully.
-set "QWEN_STATUS=OK (downloaded and verified: qwen3:8b)"
-
-rem ----------------------------------------------------------------------------
-rem 5. EMBEDDING MODEL SETUP (BAAI/bge-small-en-v1.5)
-rem ----------------------------------------------------------------------------
 :STEP_EMBED
-echo.
-echo [5/6] Checking local embedding model (BAAI/bge-small-en-v1.5)...
-
-"%VENV_PY%" -B -c "import os, pathlib, sys; roots=[p for p in [os.path.join(os.environ.get('HF_HOME',''),'hub') if os.environ.get('HF_HOME') else '', os.environ.get('HUGGINGFACE_HUB_CACHE',''), os.environ.get('HF_HUB_CACHE',''), os.path.expanduser('~/.cache/huggingface/hub'), os.path.join(os.environ.get('LOCALAPPDATA',''),'llama_index','llama_index','Cache')] if p]; hits=[str(w) for r in roots for w in pathlib.Path(r,'models--BAAI--bge-small-en-v1.5','snapshots').glob('*/*') if w.name in ('model.safetensors','pytorch_model.bin') and w.stat().st_size>10000000 and (w.parent/'config.json').exists()]; print('Found cached weights: ' + hits[0] if hits else 'Not found in local HuggingFace/LlamaIndex cache.'); sys.exit(0 if hits else 2)"
+"%VENV_PY%" -B -c "import os, pathlib, sys; repo='models--' + sys.argv[1].replace('/','--'); roots=[p for p in [os.path.join(os.environ.get('HF_HOME',''),'hub') if os.environ.get('HF_HOME') else '', os.environ.get('HUGGINGFACE_HUB_CACHE',''), os.environ.get('HF_HUB_CACHE',''), os.path.expanduser('~/.cache/huggingface/hub'), os.path.join(os.environ.get('LOCALAPPDATA',''),'llama_index','llama_index','Cache')] if p]; hits=[str(w) for r in roots for w in pathlib.Path(r,repo,'snapshots').glob('*/*') if w.name in ('model.safetensors','pytorch_model.bin') and w.stat().st_size>10000000 and (w.parent/'config.json').exists()]; print('Found cached weights: ' + hits[0] if hits else 'Not found in local HuggingFace/LlamaIndex cache.'); sys.exit(0 if hits else 2)" "%TARGET_EMBED%"
 if errorlevel 1 goto :EMBED_INIT_ONLINE
 
-echo [INFO] Verifying offline loading of cached BAAI/bge-small-en-v1.5...
+echo [INFO] Verifying offline loading of cached %TARGET_EMBED%...
 set "ORIG_HF_OFFLINE=%HF_HUB_OFFLINE%"
 set "ORIG_TF_OFFLINE=%TRANSFORMERS_OFFLINE%"
 set "HF_HUB_OFFLINE=1"
 set "TRANSFORMERS_OFFLINE=1"
-"%VENV_PY%" -B -c "import sys, compliance_core; _, dim, err = compliance_core.load_embedding_model_uncached('BAAI/bge-small-en-v1.5'); print(f'OK: BAAI/bge-small-en-v1.5 ({dim}-dim) loaded offline.' if not err else f'Cache verification warning: {err}'); sys.exit(0 if not err else 1)"
+"%VENV_PY%" -B -c "import sys, compliance_core; _, dim, err = compliance_core.load_embedding_model_uncached(sys.argv[1]); print(f'OK: {sys.argv[1]} ({dim}-dim) loaded offline.' if not err else f'Cache verification warning: {err}'); sys.exit(0 if not err else 1)" "%TARGET_EMBED%"
 set "EMBED_OFFLINE_ERR=%ERRORLEVEL%"
 set "HF_HUB_OFFLINE=%ORIG_HF_OFFLINE%"
 set "TRANSFORMERS_OFFLINE=%ORIG_TF_OFFLINE%"
 if "%EMBED_OFFLINE_ERR%"=="0" (
     set "EMBED_STATUS=OK (already cached locally and verified; skipped download)"
-    goto :STEP_DB
+    goto :STEP_TOKENIZER
 )
 echo [WARN] Existing cache check did not pass offline verification. Repairing via online initialization...
 
 :EMBED_INIT_ONLINE
-echo [INFO] Downloading/initializing BAAI/bge-small-en-v1.5 via project embedding engine (~133 MB)...
+echo [INFO] Downloading/initializing %TARGET_EMBED% via project embedding engine ^(~133 MB^)...
 "%VENV_PY%" -B -c "import pathlib, shutil, sys; cand=pathlib.Path(sys.argv[1]).resolve(); target=next((p for p in [cand]+list(cand.parents) if p.exists()), pathlib.Path.cwd()); free_gb=shutil.disk_usage(str(target)).free/(1024**3); req_gb=float(sys.argv[2]); sys.exit(0 if free_gb>=req_gb else 1)" "%LOCALAPPDATA%" "0.5" >nul 2>&1
 if errorlevel 1 (
-    set "EMBED_STATUS=ERROR: Insufficient disk space for BAAI/bge-small-en-v1.5 (~0.5 GB required)"
-    echo [ERROR] Insufficient disk space to cache BAAI/bge-small-en-v1.5.
+    set "EMBED_STATUS=ERROR: Insufficient disk space for %TARGET_EMBED% (~0.5 GB required)"
+    echo [ERROR] Insufficient disk space to cache %TARGET_EMBED%.
     goto :FAIL
 )
 
@@ -380,23 +456,33 @@ set "ORIG_HF_OFFLINE=%HF_HUB_OFFLINE%"
 set "ORIG_TF_OFFLINE=%TRANSFORMERS_OFFLINE%"
 set "HF_HUB_OFFLINE="
 set "TRANSFORMERS_OFFLINE="
-"%VENV_PY%" -B -c "import sys, compliance_core; _, dim, err = compliance_core.load_embedding_model_uncached('BAAI/bge-small-en-v1.5'); print(f'OK: BAAI/bge-small-en-v1.5 ({dim}-dim) cached and verified.' if not err else f'ERROR: {err}'); sys.exit(0 if not err else 1)"
+"%VENV_PY%" -B -c "import sys, compliance_core; _, dim, err = compliance_core.load_embedding_model_uncached(sys.argv[1]); print(f'OK: {sys.argv[1]} ({dim}-dim) cached and verified.' if not err else f'ERROR: {err}'); sys.exit(0 if not err else 1)" "%TARGET_EMBED%"
 set "EMBED_ONLINE_ERR=%ERRORLEVEL%"
 set "HF_HUB_OFFLINE=%ORIG_HF_OFFLINE%"
 set "TRANSFORMERS_OFFLINE=%ORIG_TF_OFFLINE%"
 if not "%EMBED_ONLINE_ERR%"=="0" (
-    set "EMBED_STATUS=ERROR: Failed to initialize BAAI/bge-small-en-v1.5"
-    echo [ERROR] Could not download or initialize BAAI/bge-small-en-v1.5. Check internet access and retry.
+    set "EMBED_STATUS=ERROR: Failed to initialize %TARGET_EMBED%"
+    echo [ERROR] Could not download or initialize %TARGET_EMBED%. Check internet access and retry.
     goto :FAIL
 )
-set "EMBED_STATUS=OK (downloaded/cached and verified: 384-dim)"
+set "EMBED_STATUS=OK (downloaded/cached and verified: %TARGET_EMBED%)"
+
+:STEP_TOKENIZER
+echo [INFO] Checking/caching LlamaIndex chunker tokenizer ^(tiktoken cl100k_base^)...
+"%VENV_PY%" -B -c "import tiktoken; from llama_index.core.node_parser import SentenceSplitter; enc=tiktoken.get_encoding('cl100k_base'); sp=SentenceSplitter(chunk_size=512, chunk_overlap=64); assert len(enc.encode('offline tokenizer ready'))>=1 and len(sp.split_text('Policy test. '*10))>=1; print('OK: tiktoken cl100k_base and SentenceSplitter verified locally.')"
+if errorlevel 1 (
+    set "TOKENIZER_STATUS=ERROR: Failed to cache/verify tiktoken cl100k_base"
+    echo [ERROR] Could not cache tiktoken cl100k_base needed by SentenceSplitter offline.
+    goto :FAIL
+)
+set "TOKENIZER_STATUS=OK (tiktoken cl100k_base cached and verified)"
 
 rem ----------------------------------------------------------------------------
-rem 6. DATABASE & DIRECTORY SETUP
+rem 7. DATABASE & DIRECTORY SETUP
 rem ----------------------------------------------------------------------------
 :STEP_DB
 echo.
-echo [6/6] Initializing directories, Qdrant database, and SQLite audit history...
+echo [7/7] Initializing directories, Qdrant database, and SQLite audit history...
 
 set "DB_STATUS_FILE=%TEMP%\acm_db_init_status.txt"
 if exist "%DB_STATUS_FILE%" del /f /q "%DB_STATUS_FILE%" >nul 2>&1
@@ -404,7 +490,7 @@ if exist "%DB_STATUS_FILE%" del /f /q "%DB_STATUS_FILE%" >nul 2>&1
 if errorlevel 1 (
     if exist "%DB_STATUS_FILE%" del /f /q "%DB_STATUS_FILE%" >nul 2>&1
     set "DB_STATUS=ERROR: Database/directory initialization failed"
-    echo [ERROR] Failed to initialize Qdrant or SQLite databases.
+    echo [ERROR] Failed to initialize Qdrant or SQLite databases ^(close any running app holding qdrant_db lock and retry^).
     goto :FAIL
 )
 set /p DB_STATUS=<"%DB_STATUS_FILE%"
@@ -412,18 +498,20 @@ if exist "%DB_STATUS_FILE%" del /f /q "%DB_STATUS_FILE%" >nul 2>&1
 echo [%DB_STATUS%]
 
 rem ----------------------------------------------------------------------------
-rem 7. COMPLETION SUMMARY
+rem 8. COMPLETION SUMMARY
 rem ----------------------------------------------------------------------------
 echo.
 echo ============================================================================
 echo   SETUP SUMMARY
 echo ============================================================================
 echo   Python Setup       : %PYTHON_STATUS%
-echo   Dependencies       : %DEPS_STATUS%
-echo   Environment (.env) : %ENV_STATUS%
+echo   Windows Runtimes   : %RUNTIME_STATUS%
+echo   Python Packages    : %DEPS_STATUS%
+echo   Environment ^(.env^) : %ENV_STATUS%
 echo   Ollama Service     : %OLLAMA_STATUS%
-echo   Qwen3 LLM Model    : %QWEN_STATUS%
+echo   Local LLM Model    : %QWEN_STATUS%
 echo   Embedding Model    : %EMBED_STATUS%
+echo   Offline Tokenizer  : %TOKENIZER_STATUS%
 echo   Databases ^& Paths  : %DB_STATUS%
 echo ============================================================================
 echo.
@@ -437,14 +525,16 @@ exit /b 0
 :FAIL
 echo.
 echo ============================================================================
-echo   SETUP SUMMARY (INCOMPLETE)
+echo   SETUP SUMMARY ^(INCOMPLETE^)
 echo ============================================================================
 echo   Python Setup       : %PYTHON_STATUS%
-echo   Dependencies       : %DEPS_STATUS%
-echo   Environment (.env) : %ENV_STATUS%
+echo   Windows Runtimes   : %RUNTIME_STATUS%
+echo   Python Packages    : %DEPS_STATUS%
+echo   Environment ^(.env^) : %ENV_STATUS%
 echo   Ollama Service     : %OLLAMA_STATUS%
-echo   Qwen3 LLM Model    : %QWEN_STATUS%
+echo   Local LLM Model    : %QWEN_STATUS%
 echo   Embedding Model    : %EMBED_STATUS%
+echo   Offline Tokenizer  : %TOKENIZER_STATUS%
 echo   Databases ^& Paths  : %DB_STATUS%
 echo ============================================================================
 echo.
@@ -454,6 +544,62 @@ echo.
 if not "%NO_PAUSE%"=="1" pause
 endlocal
 exit /b 1
+
+:DOWNLOAD_FILE
+set "DL_URL=%~1"
+set "DL_OUT=%~2"
+if exist "%DL_OUT%" del /f /q "%DL_OUT%" >nul 2>&1
+echo [INFO] Downloading from: %DL_URL%
+where curl.exe >nul 2>&1
+if errorlevel 1 goto :DOWNLOAD_VIA_PS
+curl.exe -fL --progress-bar --connect-timeout 20 -o "%DL_OUT%" "%DL_URL%"
+if not errorlevel 1 goto :DOWNLOAD_VERIFY
+:DOWNLOAD_VIA_PS
+echo [INFO] Retrying download via PowerShell...
+powershell -NoProfile -ExecutionPolicy Bypass -Command "[Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12; Invoke-WebRequest -Uri '%DL_URL%' -OutFile '%DL_OUT%'"
+:DOWNLOAD_VERIFY
+if not exist "%DL_OUT%" exit /b 1
+for %%F in ("%DL_OUT%") do set "DL_SIZE=%%~zF"
+if "%DL_SIZE%"=="0" (
+    del /f /q "%DL_OUT%" >nul 2>&1
+    exit /b 1
+)
+exit /b 0
+
+:FIND_PYTHON
+set "SYS_PYTHON="
+set "PY_VER="
+for /f "usebackq delims=" %%I in (`py -3 -B -c "import sys; v=sys.version_info; print(sys.executable) if (v.major==3 and v.minor>=9) else None" 2^>nul`) do (
+    if not defined SYS_PYTHON set "SYS_PYTHON=%%I"
+)
+if not defined SYS_PYTHON (
+    for /f "usebackq delims=" %%I in (`python -B -c "import sys; v=sys.version_info; print(sys.executable) if (v.major==3 and v.minor>=9) else None" 2^>nul`) do (
+        if not defined SYS_PYTHON set "SYS_PYTHON=%%I"
+    )
+)
+if not defined SYS_PYTHON (
+    for %%P in (
+        "%LOCALAPPDATA%\Programs\Python\Python311\python.exe"
+        "%LOCALAPPDATA%\Programs\Python\Python312\python.exe"
+        "%LOCALAPPDATA%\Programs\Python\Python310\python.exe"
+        "%ProgramFiles%\Python311\python.exe"
+        "%ProgramFiles%\Python312\python.exe"
+    ) do (
+        if not defined SYS_PYTHON if exist "%%~P" (
+            "%%~P" -B -c "import sys; v=sys.version_info; sys.exit(0 if (v.major==3 and v.minor>=9) else 1)" >nul 2>&1
+            if not errorlevel 1 set "SYS_PYTHON=%%~P"
+        )
+    )
+)
+if not defined SYS_PYTHON exit /b 1
+set "PY_VER_FILE=%TEMP%\acm_py_ver.txt"
+if exist "%PY_VER_FILE%" del /f /q "%PY_VER_FILE%" >nul 2>&1
+"%SYS_PYTHON%" -B -c "import sys; v=sys.version_info; open(sys.argv[1],'w',encoding='utf-8').write(f'{v.major}.{v.minor}.{v.micro}')" "%PY_VER_FILE%" >nul 2>&1
+if exist "%PY_VER_FILE%" (
+    set /p PY_VER=<"%PY_VER_FILE%"
+    del /f /q "%PY_VER_FILE%" >nul 2>&1
+)
+exit /b 0
 
 :FIND_OLLAMA
 set "OLLAMA_CMD="
