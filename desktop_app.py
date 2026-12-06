@@ -120,15 +120,24 @@ def main():
     print("100% Offline Mode: Local LLM + Local Embeddings + Local Qdrant")
     print("=" * 60)
 
-    # 1. Start Ollama if not running
+    # 1. Initialize empty workspace folders & SQLite DB schema if missing (zero test seeding)
+    script_dir = os.path.dirname(os.path.abspath(__file__))
+    os.makedirs(os.path.join(script_dir, "policies"), exist_ok=True)
+    os.makedirs(os.path.join(script_dir, "qdrant_db"), exist_ok=True)
+    try:
+        import audit_db
+        audit_db.init_audit_db(os.path.join(script_dir, "audit_history.db"))
+    except Exception as db_err:
+        print(f"[WARN] Could not pre-initialize audit_history.db: {db_err}")
+
+    # 2. Start Ollama if not running
     check_and_start_ollama()
 
-    # 2. Allocate port
+    # 3. Allocate port
     port = find_free_port(8501)
     app_url = f"http://127.0.0.1:{port}"
 
-    # 3. Start headless Streamlit server
-    script_dir = os.path.dirname(os.path.abspath(__file__))
+    # 4. Start headless Streamlit server
     main_py = os.path.join(script_dir, "ai_studio_code.py")
 
     cmd = [
@@ -155,12 +164,13 @@ def main():
     )
 
     try:
-        # 4. Wait for server readiness (allow ample time for cold BGE embedding import)
+        # 5. Wait for server readiness (allow ample time for cold BGE embedding import)
         ready = wait_for_streamlit(app_url, timeout=30.0)
         if not ready:
             print("[WARN] Server readiness probe timed out; launching window anyway...")
+        print(f"[OK] Application ready at: {app_url}")
 
-        # 5. Open desktop app window (blocks until user closes window)
+        # 6. Open desktop app window / browser fallback (blocks until user closes window)
         launch_native_window(app_url)
 
     finally:

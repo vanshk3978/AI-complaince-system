@@ -131,16 +131,11 @@ Active opt-in consent is required before using consumer contact details for mark
 # --- Backward-Compatible Backend & Cache Facades ---
 
 def initialize_directories():
-    """Verify and initialize workspace directories with default policy content and audit DB."""
+    """Verify and initialize empty workspace directories and clean audit DB schema."""
     os.makedirs(POLICIES_DIR, exist_ok=True)
     os.makedirs(QDRANT_DB_PATH, exist_ok=True)
-    if not os.listdir(POLICIES_DIR):
-        default_file = os.path.join(POLICIES_DIR, "data_retention_policy.txt")
-        with open(default_file, "w", encoding="utf-8") as f:
-            f.write(DEFAULT_POLICY_CONTENT)
     try:
         audit_db.init_audit_db()
-        audit_db.seed_mock_history_if_empty()
     except Exception as err:
         print(f"[WARN] Failed to initialize audit database: {err}")
 
@@ -385,9 +380,9 @@ def init_interface_state():
     st.session_state.setdefault("cfg_llm_model", DEFAULT_LLM_MODEL)
     st.session_state.setdefault("cfg_embed_model", DEFAULT_EMBEDDING_MODEL)
 
-    # Persistent audit workflow inputs across mode transitions
-    st.session_state.setdefault("staged_input_mode", "text")
-    st.session_state.setdefault("staged_raw_text", DEFAULT_MOCK_REGULATION)
+    # Persistent audit workflow inputs across mode transitions (starts cleanly at Document Upload)
+    st.session_state.setdefault("staged_input_mode", "files")
+    st.session_state.setdefault("staged_raw_text", "")
     st.session_state.setdefault("staged_multi_strategy", "individual")
     suite_keys = list(BATCH_REGULATION_SUITES.keys())
     st.session_state.setdefault("staged_suite_choice", suite_keys[0] if suite_keys else "")
@@ -549,9 +544,9 @@ def check_and_render_readiness(
     is_beginner = interface_mode == "beginner"
     if indexed_points == 0:
         if is_beginner:
-            st.warning("⚠ No Policies Ready for Search — Open **▤ My Policies** and click **Update Policy Search** before running a check.")
+            st.warning("⚠ Workspace Ready — Upload your policy documents in **▤ My Policies** and click **Update Policy Search** before running a check.")
         else:
-            st.warning("⚠ Vector Index Empty — Open **▤ Policy Library** and rebuild the Qdrant vector index before running audits.")
+            st.warning("⚠ Vector Index Empty — Upload policy documents in **▤ Policy Library** and click **Rebuild Vector Index** before running audits.")
         return False
     if not is_index_compatible:
         if is_beginner:
@@ -1551,6 +1546,7 @@ def render_beginner_audit(
                 raw_text = st.text_area(
                     "Rules or clauses to check",
                     height=220,
+                    placeholder="Enter or paste your regulatory requirements or compliance rules here...",
                     key="beg_raw_text",
                     on_change=lambda: st.session_state.update({"staged_raw_text": st.session_state["beg_raw_text"]}),
                 )
@@ -1662,6 +1658,7 @@ def render_advanced_audit(
                 raw_text = st.text_area(
                     "Regulatory Mandate Text",
                     height=220,
+                    placeholder="Enter or paste statutory clauses or compliance requirements here...",
                     key="adv_raw_text",
                     on_change=lambda: st.session_state.update({"staged_raw_text": st.session_state["adv_raw_text"]}),
                 )

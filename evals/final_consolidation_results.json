@@ -1,0 +1,3133 @@
+{
+  "meta": {
+    "timestamp": "2026-12-05 14:33:30",
+    "configured_env_model": "qwen3:8b",
+    "resolved_active_model": "qwen3:8b",
+    "embedding_model": "BAAI/bge-small-en-v1.5",
+    "embedding_dim": 384,
+    "chunk_size": 512,
+    "chunk_overlap": 64,
+    "max_chars_budget": 13500,
+    "ollama_max_tokens": 1024,
+    "corpus_real_chunks": 6,
+    "corpus_pdf_expanded_chunks": 9,
+    "corpus_stress_chunks": 5
+  },
+  "rag_real_corpus": {
+    "query_count": 11,
+    "mrr": 1.0,
+    "precision_at_k": {
+      "1": 1.0,
+      "2": 0.5909,
+      "3": 0.3939,
+      "4": 0.2955
+    },
+    "recall_at_k": {
+      "1": 0.9545,
+      "2": 1.0,
+      "3": 1.0,
+      "4": 1.0
+    },
+    "context_budget_recall": 1.0,
+    "mean_latency_s": 0.0426,
+    "per_query": [
+      {
+        "id": "Q01",
+        "latency_s": 0.0417,
+        "first_relevant_rank": 1,
+        "rr": 1.0,
+        "precision_at_k": {
+          "1": 1.0,
+          "2": 0.5,
+          "3": 0.3333,
+          "4": 0.25
+        },
+        "recall_at_k": {
+          "1": 1.0,
+          "2": 1.0,
+          "3": 1.0,
+          "4": 1.0
+        },
+        "kept_in_context": 6,
+        "total_ranked": 6,
+        "context_budget_recall": 1.0,
+        "ranked_files": [
+          {
+            "rank": 1,
+            "file": "POL-001-data-retention.txt",
+            "sem": 0.7636,
+            "hyb": 0.812,
+            "kept": true
+          },
+          {
+            "rank": 2,
+            "file": "POL-001-data-retention.txt",
+            "sem": 0.7107,
+            "hyb": 0.5912,
+            "kept": true
+          },
+          {
+            "rank": 3,
+            "file": "POL-003-vendor-security.txt",
+            "sem": 0.6339,
+            "hyb": 0.552,
+            "kept": true
+          },
+          {
+            "rank": 4,
+            "file": "POL-003-vendor-security.txt",
+            "sem": 0.5363,
+            "hyb": 0.5369,
+            "kept": true
+          },
+          {
+            "rank": 5,
+            "file": "POL-002-ai-systems.txt",
+            "sem": 0.5906,
+            "hyb": 0.4831,
+            "kept": true
+          },
+          {
+            "rank": 6,
+            "file": "POL-002-ai-systems.txt",
+            "sem": 0.54,
+            "hyb": 0.4467,
+            "kept": true
+          }
+        ]
+      },
+      {
+        "id": "Q02",
+        "latency_s": 0.0396,
+        "first_relevant_rank": 1,
+        "rr": 1.0,
+        "precision_at_k": {
+          "1": 1.0,
+          "2": 0.5,
+          "3": 0.3333,
+          "4": 0.25
+        },
+        "recall_at_k": {
+          "1": 1.0,
+          "2": 1.0,
+          "3": 1.0,
+          "4": 1.0
+        },
+        "kept_in_context": 6,
+        "total_ranked": 6,
+        "context_budget_recall": 1.0,
+        "ranked_files": [
+          {
+            "rank": 1,
+            "file": "POL-001-data-retention.txt",
+            "sem": 0.6243,
+            "hyb": 0.7295,
+            "kept": true
+          },
+          {
+            "rank": 2,
+            "file": "POL-003-vendor-security.txt",
+            "sem": 0.6168,
+            "hyb": 0.4951,
+            "kept": true
+          },
+          {
+            "rank": 3,
+            "file": "POL-002-ai-systems.txt",
+            "sem": 0.575,
+            "hyb": 0.465,
+            "kept": true
+          },
+          {
+            "rank": 4,
+            "file": "POL-003-vendor-security.txt",
+            "sem": 0.6072,
+            "hyb": 0.4372,
+            "kept": true
+          },
+          {
+            "rank": 5,
+            "file": "POL-001-data-retention.txt",
+            "sem": 0.5846,
+            "hyb": 0.4209,
+            "kept": true
+          },
+          {
+            "rank": 6,
+            "file": "POL-002-ai-systems.txt",
+            "sem": 0.5279,
+            "hyb": 0.4015,
+            "kept": true
+          }
+        ]
+      },
+      {
+        "id": "Q03",
+        "latency_s": 0.048,
+        "first_relevant_rank": 1,
+        "rr": 1.0,
+        "precision_at_k": {
+          "1": 1.0,
+          "2": 0.5,
+          "3": 0.3333,
+          "4": 0.25
+        },
+        "recall_at_k": {
+          "1": 1.0,
+          "2": 1.0,
+          "3": 1.0,
+          "4": 1.0
+        },
+        "kept_in_context": 6,
+        "total_ranked": 6,
+        "context_budget_recall": 1.0,
+        "ranked_files": [
+          {
+            "rank": 1,
+            "file": "POL-001-data-retention.txt",
+            "sem": 0.6652,
+            "hyb": 0.759,
+            "kept": true
+          },
+          {
+            "rank": 2,
+            "file": "POL-003-vendor-security.txt",
+            "sem": 0.6804,
+            "hyb": 0.6417,
+            "kept": true
+          },
+          {
+            "rank": 3,
+            "file": "POL-003-vendor-security.txt",
+            "sem": 0.6,
+            "hyb": 0.5638,
+            "kept": true
+          },
+          {
+            "rank": 4,
+            "file": "POL-001-data-retention.txt",
+            "sem": 0.6904,
+            "hyb": 0.5321,
+            "kept": true
+          },
+          {
+            "rank": 5,
+            "file": "POL-002-ai-systems.txt",
+            "sem": 0.5956,
+            "hyb": 0.4639,
+            "kept": true
+          },
+          {
+            "rank": 6,
+            "file": "POL-002-ai-systems.txt",
+            "sem": 0.5516,
+            "hyb": 0.4377,
+            "kept": true
+          }
+        ]
+      },
+      {
+        "id": "Q04",
+        "latency_s": 0.0384,
+        "first_relevant_rank": 1,
+        "rr": 1.0,
+        "precision_at_k": {
+          "1": 1.0,
+          "2": 0.5,
+          "3": 0.3333,
+          "4": 0.25
+        },
+        "recall_at_k": {
+          "1": 1.0,
+          "2": 1.0,
+          "3": 1.0,
+          "4": 1.0
+        },
+        "kept_in_context": 6,
+        "total_ranked": 6,
+        "context_budget_recall": 1.0,
+        "ranked_files": [
+          {
+            "rank": 1,
+            "file": "POL-001-data-retention.txt",
+            "sem": 0.7374,
+            "hyb": 0.811,
+            "kept": true
+          },
+          {
+            "rank": 2,
+            "file": "POL-003-vendor-security.txt",
+            "sem": 0.5671,
+            "hyb": 0.4919,
+            "kept": true
+          },
+          {
+            "rank": 3,
+            "file": "POL-003-vendor-security.txt",
+            "sem": 0.6091,
+            "hyb": 0.4871,
+            "kept": true
+          },
+          {
+            "rank": 4,
+            "file": "POL-001-data-retention.txt",
+            "sem": 0.582,
+            "hyb": 0.487,
+            "kept": true
+          },
+          {
+            "rank": 5,
+            "file": "POL-002-ai-systems.txt",
+            "sem": 0.5527,
+            "hyb": 0.4169,
+            "kept": true
+          },
+          {
+            "rank": 6,
+            "file": "POL-002-ai-systems.txt",
+            "sem": 0.5429,
+            "hyb": 0.4098,
+            "kept": true
+          }
+        ]
+      },
+      {
+        "id": "Q05",
+        "latency_s": 0.0431,
+        "first_relevant_rank": 1,
+        "rr": 1.0,
+        "precision_at_k": {
+          "1": 1.0,
+          "2": 0.5,
+          "3": 0.3333,
+          "4": 0.25
+        },
+        "recall_at_k": {
+          "1": 1.0,
+          "2": 1.0,
+          "3": 1.0,
+          "4": 1.0
+        },
+        "kept_in_context": 6,
+        "total_ranked": 6,
+        "context_budget_recall": 1.0,
+        "ranked_files": [
+          {
+            "rank": 1,
+            "file": "POL-002-ai-systems.txt",
+            "sem": 0.6999,
+            "hyb": 0.7839,
+            "kept": true
+          },
+          {
+            "rank": 2,
+            "file": "POL-001-data-retention.txt",
+            "sem": 0.5209,
+            "hyb": 0.5049,
+            "kept": true
+          },
+          {
+            "rank": 3,
+            "file": "POL-003-vendor-security.txt",
+            "sem": 0.5682,
+            "hyb": 0.49,
+            "kept": true
+          },
+          {
+            "rank": 4,
+            "file": "POL-002-ai-systems.txt",
+            "sem": 0.6061,
+            "hyb": 0.4583,
+            "kept": true
+          },
+          {
+            "rank": 5,
+            "file": "POL-003-vendor-security.txt",
+            "sem": 0.5412,
+            "hyb": 0.4411,
+            "kept": true
+          },
+          {
+            "rank": 6,
+            "file": "POL-001-data-retention.txt",
+            "sem": 0.5206,
+            "hyb": 0.4044,
+            "kept": true
+          }
+        ]
+      },
+      {
+        "id": "Q06",
+        "latency_s": 0.0375,
+        "first_relevant_rank": 1,
+        "rr": 1.0,
+        "precision_at_k": {
+          "1": 1.0,
+          "2": 0.5,
+          "3": 0.3333,
+          "4": 0.25
+        },
+        "recall_at_k": {
+          "1": 1.0,
+          "2": 1.0,
+          "3": 1.0,
+          "4": 1.0
+        },
+        "kept_in_context": 6,
+        "total_ranked": 6,
+        "context_budget_recall": 1.0,
+        "ranked_files": [
+          {
+            "rank": 1,
+            "file": "POL-002-ai-systems.txt",
+            "sem": 0.7845,
+            "hyb": 0.8448,
+            "kept": true
+          },
+          {
+            "rank": 2,
+            "file": "POL-002-ai-systems.txt",
+            "sem": 0.6813,
+            "hyb": 0.623,
+            "kept": true
+          },
+          {
+            "rank": 3,
+            "file": "POL-003-vendor-security.txt",
+            "sem": 0.6525,
+            "hyb": 0.5517,
+            "kept": true
+          },
+          {
+            "rank": 4,
+            "file": "POL-001-data-retention.txt",
+            "sem": 0.6182,
+            "hyb": 0.5142,
+            "kept": true
+          },
+          {
+            "rank": 5,
+            "file": "POL-003-vendor-security.txt",
+            "sem": 0.5966,
+            "hyb": 0.4473,
+            "kept": true
+          },
+          {
+            "rank": 6,
+            "file": "POL-001-data-retention.txt",
+            "sem": 0.5812,
+            "hyb": 0.4362,
+            "kept": true
+          }
+        ]
+      },
+      {
+        "id": "Q07",
+        "latency_s": 0.0387,
+        "first_relevant_rank": 1,
+        "rr": 1.0,
+        "precision_at_k": {
+          "1": 1.0,
+          "2": 0.5,
+          "3": 0.3333,
+          "4": 0.25
+        },
+        "recall_at_k": {
+          "1": 1.0,
+          "2": 1.0,
+          "3": 1.0,
+          "4": 1.0
+        },
+        "kept_in_context": 6,
+        "total_ranked": 6,
+        "context_budget_recall": 1.0,
+        "ranked_files": [
+          {
+            "rank": 1,
+            "file": "POL-002-ai-systems.txt",
+            "sem": 0.7542,
+            "hyb": 0.795,
+            "kept": true
+          },
+          {
+            "rank": 2,
+            "file": "POL-002-ai-systems.txt",
+            "sem": 0.6556,
+            "hyb": 0.6437,
+            "kept": true
+          },
+          {
+            "rank": 3,
+            "file": "POL-001-data-retention.txt",
+            "sem": 0.5805,
+            "hyb": 0.418,
+            "kept": true
+          },
+          {
+            "rank": 4,
+            "file": "POL-003-vendor-security.txt",
+            "sem": 0.5647,
+            "hyb": 0.4066,
+            "kept": true
+          },
+          {
+            "rank": 5,
+            "file": "POL-003-vendor-security.txt",
+            "sem": 0.5255,
+            "hyb": 0.4034,
+            "kept": true
+          },
+          {
+            "rank": 6,
+            "file": "POL-001-data-retention.txt",
+            "sem": 0.5519,
+            "hyb": 0.3974,
+            "kept": true
+          }
+        ]
+      },
+      {
+        "id": "Q08",
+        "latency_s": 0.0459,
+        "first_relevant_rank": 1,
+        "rr": 1.0,
+        "precision_at_k": {
+          "1": 1.0,
+          "2": 0.5,
+          "3": 0.3333,
+          "4": 0.25
+        },
+        "recall_at_k": {
+          "1": 1.0,
+          "2": 1.0,
+          "3": 1.0,
+          "4": 1.0
+        },
+        "kept_in_context": 6,
+        "total_ranked": 6,
+        "context_budget_recall": 1.0,
+        "ranked_files": [
+          {
+            "rank": 1,
+            "file": "POL-002-ai-systems.txt",
+            "sem": 0.7431,
+            "hyb": 0.8151,
+            "kept": true
+          },
+          {
+            "rank": 2,
+            "file": "POL-003-vendor-security.txt",
+            "sem": 0.7024,
+            "hyb": 0.7534,
+            "kept": true
+          },
+          {
+            "rank": 3,
+            "file": "POL-002-ai-systems.txt",
+            "sem": 0.7169,
+            "hyb": 0.7249,
+            "kept": true
+          },
+          {
+            "rank": 4,
+            "file": "POL-003-vendor-security.txt",
+            "sem": 0.6969,
+            "hyb": 0.587,
+            "kept": true
+          },
+          {
+            "rank": 5,
+            "file": "POL-001-data-retention.txt",
+            "sem": 0.5958,
+            "hyb": 0.5844,
+            "kept": true
+          },
+          {
+            "rank": 6,
+            "file": "POL-001-data-retention.txt",
+            "sem": 0.579,
+            "hyb": 0.5416,
+            "kept": true
+          }
+        ]
+      },
+      {
+        "id": "Q09",
+        "latency_s": 0.0526,
+        "first_relevant_rank": 1,
+        "rr": 1.0,
+        "precision_at_k": {
+          "1": 1.0,
+          "2": 1.0,
+          "3": 0.6667,
+          "4": 0.5
+        },
+        "recall_at_k": {
+          "1": 1.0,
+          "2": 1.0,
+          "3": 1.0,
+          "4": 1.0
+        },
+        "kept_in_context": 6,
+        "total_ranked": 6,
+        "context_budget_recall": 1.0,
+        "ranked_files": [
+          {
+            "rank": 1,
+            "file": "POL-003-vendor-security.txt",
+            "sem": 0.7647,
+            "hyb": 0.8306,
+            "kept": true
+          },
+          {
+            "rank": 2,
+            "file": "POL-003-vendor-security.txt",
+            "sem": 0.7263,
+            "hyb": 0.6786,
+            "kept": true
+          },
+          {
+            "rank": 3,
+            "file": "POL-002-ai-systems.txt",
+            "sem": 0.6404,
+            "hyb": 0.5175,
+            "kept": true
+          },
+          {
+            "rank": 4,
+            "file": "POL-001-data-retention.txt",
+            "sem": 0.6089,
+            "hyb": 0.4948,
+            "kept": true
+          },
+          {
+            "rank": 5,
+            "file": "POL-001-data-retention.txt",
+            "sem": 0.5859,
+            "hyb": 0.4782,
+            "kept": true
+          },
+          {
+            "rank": 6,
+            "file": "POL-002-ai-systems.txt",
+            "sem": 0.6395,
+            "hyb": 0.4604,
+            "kept": true
+          }
+        ]
+      },
+      {
+        "id": "Q10",
+        "latency_s": 0.0421,
+        "first_relevant_rank": 1,
+        "rr": 1.0,
+        "precision_at_k": {
+          "1": 1.0,
+          "2": 0.5,
+          "3": 0.3333,
+          "4": 0.25
+        },
+        "recall_at_k": {
+          "1": 1.0,
+          "2": 1.0,
+          "3": 1.0,
+          "4": 1.0
+        },
+        "kept_in_context": 6,
+        "total_ranked": 6,
+        "context_budget_recall": 1.0,
+        "ranked_files": [
+          {
+            "rank": 1,
+            "file": "POL-003-vendor-security.txt",
+            "sem": 0.7532,
+            "hyb": 0.7325,
+            "kept": true
+          },
+          {
+            "rank": 2,
+            "file": "POL-003-vendor-security.txt",
+            "sem": 0.6704,
+            "hyb": 0.6378,
+            "kept": true
+          },
+          {
+            "rank": 3,
+            "file": "POL-001-data-retention.txt",
+            "sem": 0.6437,
+            "hyb": 0.5537,
+            "kept": true
+          },
+          {
+            "rank": 4,
+            "file": "POL-002-ai-systems.txt",
+            "sem": 0.6457,
+            "hyb": 0.4946,
+            "kept": true
+          },
+          {
+            "rank": 5,
+            "file": "POL-001-data-retention.txt",
+            "sem": 0.6424,
+            "hyb": 0.4625,
+            "kept": true
+          },
+          {
+            "rank": 6,
+            "file": "POL-002-ai-systems.txt",
+            "sem": 0.5802,
+            "hyb": 0.4432,
+            "kept": true
+          }
+        ]
+      },
+      {
+        "id": "Q11",
+        "latency_s": 0.0412,
+        "first_relevant_rank": 1,
+        "rr": 1.0,
+        "precision_at_k": {
+          "1": 1.0,
+          "2": 1.0,
+          "3": 0.6667,
+          "4": 0.5
+        },
+        "recall_at_k": {
+          "1": 0.5,
+          "2": 1.0,
+          "3": 1.0,
+          "4": 1.0
+        },
+        "kept_in_context": 6,
+        "total_ranked": 6,
+        "context_budget_recall": 1.0,
+        "ranked_files": [
+          {
+            "rank": 1,
+            "file": "POL-003-vendor-security.txt",
+            "sem": 0.7583,
+            "hyb": 0.77,
+            "kept": true
+          },
+          {
+            "rank": 2,
+            "file": "POL-001-data-retention.txt",
+            "sem": 0.7162,
+            "hyb": 0.7077,
+            "kept": true
+          },
+          {
+            "rank": 3,
+            "file": "POL-003-vendor-security.txt",
+            "sem": 0.7066,
+            "hyb": 0.5978,
+            "kept": true
+          },
+          {
+            "rank": 4,
+            "file": "POL-001-data-retention.txt",
+            "sem": 0.6357,
+            "hyb": 0.5874,
+            "kept": true
+          },
+          {
+            "rank": 5,
+            "file": "POL-002-ai-systems.txt",
+            "sem": 0.692,
+            "hyb": 0.5279,
+            "kept": true
+          },
+          {
+            "rank": 6,
+            "file": "POL-002-ai-systems.txt",
+            "sem": 0.6697,
+            "hyb": 0.5119,
+            "kept": true
+          }
+        ]
+      }
+    ]
+  },
+  "rag_expanded_with_pdf": {
+    "query_count": 14,
+    "mrr": 1.0,
+    "precision_at_k": {
+      "1": 1.0,
+      "2": 0.5714,
+      "3": 0.381,
+      "4": 0.2857
+    },
+    "recall_at_k": {
+      "1": 0.9643,
+      "2": 1.0,
+      "3": 1.0,
+      "4": 1.0
+    },
+    "context_budget_recall": 1.0,
+    "mean_latency_s": 0.0544,
+    "per_query": [
+      {
+        "id": "Q01",
+        "latency_s": 0.052,
+        "first_relevant_rank": 1,
+        "rr": 1.0,
+        "precision_at_k": {
+          "1": 1.0,
+          "2": 0.5,
+          "3": 0.3333,
+          "4": 0.25
+        },
+        "recall_at_k": {
+          "1": 1.0,
+          "2": 1.0,
+          "3": 1.0,
+          "4": 1.0
+        },
+        "kept_in_context": 9,
+        "total_ranked": 9,
+        "context_budget_recall": 1.0,
+        "ranked_files": [
+          {
+            "rank": 1,
+            "file": "POL-001-data-retention.txt",
+            "sem": 0.7636,
+            "hyb": 0.812,
+            "kept": true
+          },
+          {
+            "rank": 2,
+            "file": "POL-001-data-retention.txt",
+            "sem": 0.7107,
+            "hyb": 0.5949,
+            "kept": true
+          },
+          {
+            "rank": 3,
+            "file": "POL-003-vendor-security.txt",
+            "sem": 0.6339,
+            "hyb": 0.558,
+            "kept": true
+          },
+          {
+            "rank": 4,
+            "file": "POL-003-vendor-security.txt",
+            "sem": 0.5363,
+            "hyb": 0.5451,
+            "kept": true
+          },
+          {
+            "rank": 5,
+            "file": "POL-002-ai-systems.txt",
+            "sem": 0.5906,
+            "hyb": 0.4882,
+            "kept": true
+          },
+          {
+            "rank": 6,
+            "file": "POL-004-enterprise-cloud-pdf.pdf",
+            "sem": 0.6082,
+            "hyb": 0.4559,
+            "kept": true
+          },
+          {
+            "rank": 7,
+            "file": "POL-002-ai-systems.txt",
+            "sem": 0.54,
+            "hyb": 0.4518,
+            "kept": true
+          },
+          {
+            "rank": 8,
+            "file": "POL-004-enterprise-cloud-pdf.pdf",
+            "sem": 0.6198,
+            "hyb": 0.4462,
+            "kept": true
+          },
+          {
+            "rank": 9,
+            "file": "POL-004-enterprise-cloud-pdf.pdf",
+            "sem": 0.6122,
+            "hyb": 0.4408,
+            "kept": true
+          }
+        ]
+      },
+      {
+        "id": "Q02",
+        "latency_s": 0.0513,
+        "first_relevant_rank": 1,
+        "rr": 1.0,
+        "precision_at_k": {
+          "1": 1.0,
+          "2": 0.5,
+          "3": 0.3333,
+          "4": 0.25
+        },
+        "recall_at_k": {
+          "1": 1.0,
+          "2": 1.0,
+          "3": 1.0,
+          "4": 1.0
+        },
+        "kept_in_context": 9,
+        "total_ranked": 9,
+        "context_budget_recall": 1.0,
+        "ranked_files": [
+          {
+            "rank": 1,
+            "file": "POL-001-data-retention.txt",
+            "sem": 0.6243,
+            "hyb": 0.7295,
+            "kept": true
+          },
+          {
+            "rank": 2,
+            "file": "POL-003-vendor-security.txt",
+            "sem": 0.6168,
+            "hyb": 0.4981,
+            "kept": true
+          },
+          {
+            "rank": 3,
+            "file": "POL-002-ai-systems.txt",
+            "sem": 0.575,
+            "hyb": 0.4681,
+            "kept": true
+          },
+          {
+            "rank": 4,
+            "file": "POL-004-enterprise-cloud-pdf.pdf",
+            "sem": 0.6468,
+            "hyb": 0.4657,
+            "kept": true
+          },
+          {
+            "rank": 5,
+            "file": "POL-004-enterprise-cloud-pdf.pdf",
+            "sem": 0.6293,
+            "hyb": 0.4531,
+            "kept": true
+          },
+          {
+            "rank": 6,
+            "file": "POL-004-enterprise-cloud-pdf.pdf",
+            "sem": 0.6235,
+            "hyb": 0.4489,
+            "kept": true
+          },
+          {
+            "rank": 7,
+            "file": "POL-003-vendor-security.txt",
+            "sem": 0.6072,
+            "hyb": 0.4372,
+            "kept": true
+          },
+          {
+            "rank": 8,
+            "file": "POL-001-data-retention.txt",
+            "sem": 0.5846,
+            "hyb": 0.4209,
+            "kept": true
+          },
+          {
+            "rank": 9,
+            "file": "POL-002-ai-systems.txt",
+            "sem": 0.5279,
+            "hyb": 0.4035,
+            "kept": true
+          }
+        ]
+      },
+      {
+        "id": "Q03",
+        "latency_s": 0.0451,
+        "first_relevant_rank": 1,
+        "rr": 1.0,
+        "precision_at_k": {
+          "1": 1.0,
+          "2": 0.5,
+          "3": 0.3333,
+          "4": 0.25
+        },
+        "recall_at_k": {
+          "1": 1.0,
+          "2": 1.0,
+          "3": 1.0,
+          "4": 1.0
+        },
+        "kept_in_context": 9,
+        "total_ranked": 9,
+        "context_budget_recall": 1.0,
+        "ranked_files": [
+          {
+            "rank": 1,
+            "file": "POL-001-data-retention.txt",
+            "sem": 0.6652,
+            "hyb": 0.759,
+            "kept": true
+          },
+          {
+            "rank": 2,
+            "file": "POL-003-vendor-security.txt",
+            "sem": 0.6804,
+            "hyb": 0.6429,
+            "kept": true
+          },
+          {
+            "rank": 3,
+            "file": "POL-003-vendor-security.txt",
+            "sem": 0.6,
+            "hyb": 0.565,
+            "kept": true
+          },
+          {
+            "rank": 4,
+            "file": "POL-001-data-retention.txt",
+            "sem": 0.6904,
+            "hyb": 0.5327,
+            "kept": true
+          },
+          {
+            "rank": 5,
+            "file": "POL-004-enterprise-cloud-pdf.pdf",
+            "sem": 0.6243,
+            "hyb": 0.4891,
+            "kept": true
+          },
+          {
+            "rank": 6,
+            "file": "POL-004-enterprise-cloud-pdf.pdf",
+            "sem": 0.6491,
+            "hyb": 0.4674,
+            "kept": true
+          },
+          {
+            "rank": 7,
+            "file": "POL-002-ai-systems.txt",
+            "sem": 0.5956,
+            "hyb": 0.4644,
+            "kept": true
+          },
+          {
+            "rank": 8,
+            "file": "POL-004-enterprise-cloud-pdf.pdf",
+            "sem": 0.5773,
+            "hyb": 0.4513,
+            "kept": true
+          },
+          {
+            "rank": 9,
+            "file": "POL-002-ai-systems.txt",
+            "sem": 0.5516,
+            "hyb": 0.4368,
+            "kept": true
+          }
+        ]
+      },
+      {
+        "id": "Q04",
+        "latency_s": 0.0542,
+        "first_relevant_rank": 1,
+        "rr": 1.0,
+        "precision_at_k": {
+          "1": 1.0,
+          "2": 0.5,
+          "3": 0.3333,
+          "4": 0.25
+        },
+        "recall_at_k": {
+          "1": 1.0,
+          "2": 1.0,
+          "3": 1.0,
+          "4": 1.0
+        },
+        "kept_in_context": 9,
+        "total_ranked": 9,
+        "context_budget_recall": 1.0,
+        "ranked_files": [
+          {
+            "rank": 1,
+            "file": "POL-001-data-retention.txt",
+            "sem": 0.7374,
+            "hyb": 0.811,
+            "kept": true
+          },
+          {
+            "rank": 2,
+            "file": "POL-003-vendor-security.txt",
+            "sem": 0.5671,
+            "hyb": 0.4976,
+            "kept": true
+          },
+          {
+            "rank": 3,
+            "file": "POL-003-vendor-security.txt",
+            "sem": 0.6091,
+            "hyb": 0.4919,
+            "kept": true
+          },
+          {
+            "rank": 4,
+            "file": "POL-001-data-retention.txt",
+            "sem": 0.582,
+            "hyb": 0.4911,
+            "kept": true
+          },
+          {
+            "rank": 5,
+            "file": "POL-002-ai-systems.txt",
+            "sem": 0.5527,
+            "hyb": 0.42,
+            "kept": true
+          },
+          {
+            "rank": 6,
+            "file": "POL-002-ai-systems.txt",
+            "sem": 0.5429,
+            "hyb": 0.413,
+            "kept": true
+          },
+          {
+            "rank": 7,
+            "file": "POL-004-enterprise-cloud-pdf.pdf",
+            "sem": 0.564,
+            "hyb": 0.4061,
+            "kept": true
+          },
+          {
+            "rank": 8,
+            "file": "POL-004-enterprise-cloud-pdf.pdf",
+            "sem": 0.5378,
+            "hyb": 0.3872,
+            "kept": true
+          },
+          {
+            "rank": 9,
+            "file": "POL-004-enterprise-cloud-pdf.pdf",
+            "sem": 0.5183,
+            "hyb": 0.3732,
+            "kept": true
+          }
+        ]
+      },
+      {
+        "id": "Q05",
+        "latency_s": 0.0444,
+        "first_relevant_rank": 1,
+        "rr": 1.0,
+        "precision_at_k": {
+          "1": 1.0,
+          "2": 0.5,
+          "3": 0.3333,
+          "4": 0.25
+        },
+        "recall_at_k": {
+          "1": 1.0,
+          "2": 1.0,
+          "3": 1.0,
+          "4": 1.0
+        },
+        "kept_in_context": 9,
+        "total_ranked": 9,
+        "context_budget_recall": 1.0,
+        "ranked_files": [
+          {
+            "rank": 1,
+            "file": "POL-002-ai-systems.txt",
+            "sem": 0.6999,
+            "hyb": 0.7839,
+            "kept": true
+          },
+          {
+            "rank": 2,
+            "file": "POL-001-data-retention.txt",
+            "sem": 0.5209,
+            "hyb": 0.5102,
+            "kept": true
+          },
+          {
+            "rank": 3,
+            "file": "POL-003-vendor-security.txt",
+            "sem": 0.5682,
+            "hyb": 0.4949,
+            "kept": true
+          },
+          {
+            "rank": 4,
+            "file": "POL-002-ai-systems.txt",
+            "sem": 0.6061,
+            "hyb": 0.4607,
+            "kept": true
+          },
+          {
+            "rank": 5,
+            "file": "POL-003-vendor-security.txt",
+            "sem": 0.5412,
+            "hyb": 0.4447,
+            "kept": true
+          },
+          {
+            "rank": 6,
+            "file": "POL-001-data-retention.txt",
+            "sem": 0.5206,
+            "hyb": 0.4056,
+            "kept": true
+          },
+          {
+            "rank": 7,
+            "file": "POL-004-enterprise-cloud-pdf.pdf",
+            "sem": 0.5351,
+            "hyb": 0.3853,
+            "kept": true
+          },
+          {
+            "rank": 8,
+            "file": "POL-004-enterprise-cloud-pdf.pdf",
+            "sem": 0.4936,
+            "hyb": 0.3554,
+            "kept": true
+          },
+          {
+            "rank": 9,
+            "file": "POL-004-enterprise-cloud-pdf.pdf",
+            "sem": 0.4867,
+            "hyb": 0.3504,
+            "kept": true
+          }
+        ]
+      },
+      {
+        "id": "Q06",
+        "latency_s": 0.0541,
+        "first_relevant_rank": 1,
+        "rr": 1.0,
+        "precision_at_k": {
+          "1": 1.0,
+          "2": 0.5,
+          "3": 0.3333,
+          "4": 0.25
+        },
+        "recall_at_k": {
+          "1": 1.0,
+          "2": 1.0,
+          "3": 1.0,
+          "4": 1.0
+        },
+        "kept_in_context": 9,
+        "total_ranked": 9,
+        "context_budget_recall": 1.0,
+        "ranked_files": [
+          {
+            "rank": 1,
+            "file": "POL-002-ai-systems.txt",
+            "sem": 0.7845,
+            "hyb": 0.8448,
+            "kept": true
+          },
+          {
+            "rank": 2,
+            "file": "POL-002-ai-systems.txt",
+            "sem": 0.6813,
+            "hyb": 0.6278,
+            "kept": true
+          },
+          {
+            "rank": 3,
+            "file": "POL-003-vendor-security.txt",
+            "sem": 0.6525,
+            "hyb": 0.557,
+            "kept": true
+          },
+          {
+            "rank": 4,
+            "file": "POL-001-data-retention.txt",
+            "sem": 0.6182,
+            "hyb": 0.5196,
+            "kept": true
+          },
+          {
+            "rank": 5,
+            "file": "POL-003-vendor-security.txt",
+            "sem": 0.5966,
+            "hyb": 0.4499,
+            "kept": true
+          },
+          {
+            "rank": 6,
+            "file": "POL-001-data-retention.txt",
+            "sem": 0.5812,
+            "hyb": 0.4388,
+            "kept": true
+          },
+          {
+            "rank": 7,
+            "file": "POL-004-enterprise-cloud-pdf.pdf",
+            "sem": 0.5949,
+            "hyb": 0.4283,
+            "kept": true
+          },
+          {
+            "rank": 8,
+            "file": "POL-004-enterprise-cloud-pdf.pdf",
+            "sem": 0.5806,
+            "hyb": 0.4181,
+            "kept": true
+          },
+          {
+            "rank": 9,
+            "file": "POL-004-enterprise-cloud-pdf.pdf",
+            "sem": 0.5392,
+            "hyb": 0.3882,
+            "kept": true
+          }
+        ]
+      },
+      {
+        "id": "Q07",
+        "latency_s": 0.0553,
+        "first_relevant_rank": 1,
+        "rr": 1.0,
+        "precision_at_k": {
+          "1": 1.0,
+          "2": 0.5,
+          "3": 0.3333,
+          "4": 0.25
+        },
+        "recall_at_k": {
+          "1": 1.0,
+          "2": 1.0,
+          "3": 1.0,
+          "4": 1.0
+        },
+        "kept_in_context": 9,
+        "total_ranked": 9,
+        "context_budget_recall": 1.0,
+        "ranked_files": [
+          {
+            "rank": 1,
+            "file": "POL-002-ai-systems.txt",
+            "sem": 0.7542,
+            "hyb": 0.795,
+            "kept": true
+          },
+          {
+            "rank": 2,
+            "file": "POL-002-ai-systems.txt",
+            "sem": 0.6556,
+            "hyb": 0.6455,
+            "kept": true
+          },
+          {
+            "rank": 3,
+            "file": "POL-004-enterprise-cloud-pdf.pdf",
+            "sem": 0.6139,
+            "hyb": 0.4633,
+            "kept": true
+          },
+          {
+            "rank": 4,
+            "file": "POL-001-data-retention.txt",
+            "sem": 0.5805,
+            "hyb": 0.418,
+            "kept": true
+          },
+          {
+            "rank": 5,
+            "file": "POL-004-enterprise-cloud-pdf.pdf",
+            "sem": 0.5413,
+            "hyb": 0.4111,
+            "kept": true
+          },
+          {
+            "rank": 6,
+            "file": "POL-003-vendor-security.txt",
+            "sem": 0.5647,
+            "hyb": 0.4066,
+            "kept": true
+          },
+          {
+            "rank": 7,
+            "file": "POL-004-enterprise-cloud-pdf.pdf",
+            "sem": 0.5585,
+            "hyb": 0.4021,
+            "kept": true
+          },
+          {
+            "rank": 8,
+            "file": "POL-003-vendor-security.txt",
+            "sem": 0.5255,
+            "hyb": 0.3997,
+            "kept": true
+          },
+          {
+            "rank": 9,
+            "file": "POL-001-data-retention.txt",
+            "sem": 0.5519,
+            "hyb": 0.3974,
+            "kept": true
+          }
+        ]
+      },
+      {
+        "id": "Q08",
+        "latency_s": 0.0665,
+        "first_relevant_rank": 1,
+        "rr": 1.0,
+        "precision_at_k": {
+          "1": 1.0,
+          "2": 0.5,
+          "3": 0.3333,
+          "4": 0.25
+        },
+        "recall_at_k": {
+          "1": 1.0,
+          "2": 1.0,
+          "3": 1.0,
+          "4": 1.0
+        },
+        "kept_in_context": 9,
+        "total_ranked": 9,
+        "context_budget_recall": 1.0,
+        "ranked_files": [
+          {
+            "rank": 1,
+            "file": "POL-002-ai-systems.txt",
+            "sem": 0.7431,
+            "hyb": 0.8151,
+            "kept": true
+          },
+          {
+            "rank": 2,
+            "file": "POL-003-vendor-security.txt",
+            "sem": 0.7024,
+            "hyb": 0.7577,
+            "kept": true
+          },
+          {
+            "rank": 3,
+            "file": "POL-002-ai-systems.txt",
+            "sem": 0.7169,
+            "hyb": 0.7263,
+            "kept": true
+          },
+          {
+            "rank": 4,
+            "file": "POL-001-data-retention.txt",
+            "sem": 0.5958,
+            "hyb": 0.5928,
+            "kept": true
+          },
+          {
+            "rank": 5,
+            "file": "POL-003-vendor-security.txt",
+            "sem": 0.6969,
+            "hyb": 0.5919,
+            "kept": true
+          },
+          {
+            "rank": 6,
+            "file": "POL-001-data-retention.txt",
+            "sem": 0.579,
+            "hyb": 0.5488,
+            "kept": true
+          },
+          {
+            "rank": 7,
+            "file": "POL-004-enterprise-cloud-pdf.pdf",
+            "sem": 0.5933,
+            "hyb": 0.4272,
+            "kept": true
+          },
+          {
+            "rank": 8,
+            "file": "POL-004-enterprise-cloud-pdf.pdf",
+            "sem": 0.5663,
+            "hyb": 0.4077,
+            "kept": true
+          },
+          {
+            "rank": 9,
+            "file": "POL-004-enterprise-cloud-pdf.pdf",
+            "sem": 0.5272,
+            "hyb": 0.3796,
+            "kept": true
+          }
+        ]
+      },
+      {
+        "id": "Q09",
+        "latency_s": 0.0574,
+        "first_relevant_rank": 1,
+        "rr": 1.0,
+        "precision_at_k": {
+          "1": 1.0,
+          "2": 1.0,
+          "3": 0.6667,
+          "4": 0.5
+        },
+        "recall_at_k": {
+          "1": 1.0,
+          "2": 1.0,
+          "3": 1.0,
+          "4": 1.0
+        },
+        "kept_in_context": 9,
+        "total_ranked": 9,
+        "context_budget_recall": 1.0,
+        "ranked_files": [
+          {
+            "rank": 1,
+            "file": "POL-003-vendor-security.txt",
+            "sem": 0.7647,
+            "hyb": 0.8306,
+            "kept": true
+          },
+          {
+            "rank": 2,
+            "file": "POL-003-vendor-security.txt",
+            "sem": 0.7263,
+            "hyb": 0.6823,
+            "kept": true
+          },
+          {
+            "rank": 3,
+            "file": "POL-002-ai-systems.txt",
+            "sem": 0.6404,
+            "hyb": 0.5218,
+            "kept": true
+          },
+          {
+            "rank": 4,
+            "file": "POL-001-data-retention.txt",
+            "sem": 0.6089,
+            "hyb": 0.4991,
+            "kept": true
+          },
+          {
+            "rank": 5,
+            "file": "POL-001-data-retention.txt",
+            "sem": 0.5859,
+            "hyb": 0.4825,
+            "kept": true
+          },
+          {
+            "rank": 6,
+            "file": "POL-004-enterprise-cloud-pdf.pdf",
+            "sem": 0.6521,
+            "hyb": 0.4695,
+            "kept": true
+          },
+          {
+            "rank": 7,
+            "file": "POL-002-ai-systems.txt",
+            "sem": 0.6395,
+            "hyb": 0.4604,
+            "kept": true
+          },
+          {
+            "rank": 8,
+            "file": "POL-004-enterprise-cloud-pdf.pdf",
+            "sem": 0.5943,
+            "hyb": 0.4279,
+            "kept": true
+          },
+          {
+            "rank": 9,
+            "file": "POL-004-enterprise-cloud-pdf.pdf",
+            "sem": 0.5931,
+            "hyb": 0.4271,
+            "kept": true
+          }
+        ]
+      },
+      {
+        "id": "Q10",
+        "latency_s": 0.0667,
+        "first_relevant_rank": 1,
+        "rr": 1.0,
+        "precision_at_k": {
+          "1": 1.0,
+          "2": 0.5,
+          "3": 0.3333,
+          "4": 0.25
+        },
+        "recall_at_k": {
+          "1": 1.0,
+          "2": 1.0,
+          "3": 1.0,
+          "4": 1.0
+        },
+        "kept_in_context": 9,
+        "total_ranked": 9,
+        "context_budget_recall": 1.0,
+        "ranked_files": [
+          {
+            "rank": 1,
+            "file": "POL-003-vendor-security.txt",
+            "sem": 0.7532,
+            "hyb": 0.7392,
+            "kept": true
+          },
+          {
+            "rank": 2,
+            "file": "POL-003-vendor-security.txt",
+            "sem": 0.6704,
+            "hyb": 0.6433,
+            "kept": true
+          },
+          {
+            "rank": 3,
+            "file": "POL-001-data-retention.txt",
+            "sem": 0.6437,
+            "hyb": 0.5562,
+            "kept": true
+          },
+          {
+            "rank": 4,
+            "file": "POL-002-ai-systems.txt",
+            "sem": 0.6457,
+            "hyb": 0.4965,
+            "kept": true
+          },
+          {
+            "rank": 5,
+            "file": "POL-004-enterprise-cloud-pdf.pdf",
+            "sem": 0.6327,
+            "hyb": 0.4804,
+            "kept": true
+          },
+          {
+            "rank": 6,
+            "file": "POL-001-data-retention.txt",
+            "sem": 0.6424,
+            "hyb": 0.4625,
+            "kept": true
+          },
+          {
+            "rank": 7,
+            "file": "POL-004-enterprise-cloud-pdf.pdf",
+            "sem": 0.6258,
+            "hyb": 0.4506,
+            "kept": true
+          },
+          {
+            "rank": 8,
+            "file": "POL-002-ai-systems.txt",
+            "sem": 0.5802,
+            "hyb": 0.4426,
+            "kept": true
+          },
+          {
+            "rank": 9,
+            "file": "POL-004-enterprise-cloud-pdf.pdf",
+            "sem": 0.5786,
+            "hyb": 0.4166,
+            "kept": true
+          }
+        ]
+      },
+      {
+        "id": "Q11",
+        "latency_s": 0.0444,
+        "first_relevant_rank": 1,
+        "rr": 1.0,
+        "precision_at_k": {
+          "1": 1.0,
+          "2": 1.0,
+          "3": 0.6667,
+          "4": 0.5
+        },
+        "recall_at_k": {
+          "1": 0.5,
+          "2": 1.0,
+          "3": 1.0,
+          "4": 1.0
+        },
+        "kept_in_context": 9,
+        "total_ranked": 9,
+        "context_budget_recall": 1.0,
+        "ranked_files": [
+          {
+            "rank": 1,
+            "file": "POL-003-vendor-security.txt",
+            "sem": 0.7583,
+            "hyb": 0.77,
+            "kept": true
+          },
+          {
+            "rank": 2,
+            "file": "POL-001-data-retention.txt",
+            "sem": 0.7162,
+            "hyb": 0.7093,
+            "kept": true
+          },
+          {
+            "rank": 3,
+            "file": "POL-003-vendor-security.txt",
+            "sem": 0.7066,
+            "hyb": 0.6015,
+            "kept": true
+          },
+          {
+            "rank": 4,
+            "file": "POL-001-data-retention.txt",
+            "sem": 0.6357,
+            "hyb": 0.5906,
+            "kept": true
+          },
+          {
+            "rank": 5,
+            "file": "POL-002-ai-systems.txt",
+            "sem": 0.692,
+            "hyb": 0.5292,
+            "kept": true
+          },
+          {
+            "rank": 6,
+            "file": "POL-002-ai-systems.txt",
+            "sem": 0.6697,
+            "hyb": 0.5131,
+            "kept": true
+          },
+          {
+            "rank": 7,
+            "file": "POL-004-enterprise-cloud-pdf.pdf",
+            "sem": 0.645,
+            "hyb": 0.4644,
+            "kept": true
+          },
+          {
+            "rank": 8,
+            "file": "POL-004-enterprise-cloud-pdf.pdf",
+            "sem": 0.6174,
+            "hyb": 0.4445,
+            "kept": true
+          },
+          {
+            "rank": 9,
+            "file": "POL-004-enterprise-cloud-pdf.pdf",
+            "sem": 0.5576,
+            "hyb": 0.4015,
+            "kept": true
+          }
+        ]
+      },
+      {
+        "id": "PDFQ1",
+        "latency_s": 0.062,
+        "first_relevant_rank": 1,
+        "rr": 1.0,
+        "precision_at_k": {
+          "1": 1.0,
+          "2": 0.5,
+          "3": 0.3333,
+          "4": 0.25
+        },
+        "recall_at_k": {
+          "1": 1.0,
+          "2": 1.0,
+          "3": 1.0,
+          "4": 1.0
+        },
+        "kept_in_context": 9,
+        "total_ranked": 9,
+        "context_budget_recall": 1.0,
+        "ranked_files": [
+          {
+            "rank": 1,
+            "file": "POL-004-enterprise-cloud-pdf.pdf",
+            "sem": 0.7864,
+            "hyb": 0.7821,
+            "kept": true
+          },
+          {
+            "rank": 2,
+            "file": "POL-003-vendor-security.txt",
+            "sem": 0.6702,
+            "hyb": 0.4995,
+            "kept": true
+          },
+          {
+            "rank": 3,
+            "file": "POL-001-data-retention.txt",
+            "sem": 0.6384,
+            "hyb": 0.4766,
+            "kept": true
+          },
+          {
+            "rank": 4,
+            "file": "POL-004-enterprise-cloud-pdf.pdf",
+            "sem": 0.6437,
+            "hyb": 0.4635,
+            "kept": true
+          },
+          {
+            "rank": 5,
+            "file": "POL-001-data-retention.txt",
+            "sem": 0.6376,
+            "hyb": 0.4591,
+            "kept": true
+          },
+          {
+            "rank": 6,
+            "file": "POL-002-ai-systems.txt",
+            "sem": 0.5517,
+            "hyb": 0.4507,
+            "kept": true
+          },
+          {
+            "rank": 7,
+            "file": "POL-004-enterprise-cloud-pdf.pdf",
+            "sem": 0.6217,
+            "hyb": 0.4477,
+            "kept": true
+          },
+          {
+            "rank": 8,
+            "file": "POL-003-vendor-security.txt",
+            "sem": 0.578,
+            "hyb": 0.4331,
+            "kept": true
+          },
+          {
+            "rank": 9,
+            "file": "POL-002-ai-systems.txt",
+            "sem": 0.5865,
+            "hyb": 0.4223,
+            "kept": true
+          }
+        ]
+      },
+      {
+        "id": "PDFQ2",
+        "latency_s": 0.0598,
+        "first_relevant_rank": 1,
+        "rr": 1.0,
+        "precision_at_k": {
+          "1": 1.0,
+          "2": 0.5,
+          "3": 0.3333,
+          "4": 0.25
+        },
+        "recall_at_k": {
+          "1": 1.0,
+          "2": 1.0,
+          "3": 1.0,
+          "4": 1.0
+        },
+        "kept_in_context": 9,
+        "total_ranked": 9,
+        "context_budget_recall": 1.0,
+        "ranked_files": [
+          {
+            "rank": 1,
+            "file": "POL-004-enterprise-cloud-pdf.pdf",
+            "sem": 0.8799,
+            "hyb": 0.85,
+            "kept": true
+          },
+          {
+            "rank": 2,
+            "file": "POL-004-enterprise-cloud-pdf.pdf",
+            "sem": 0.6773,
+            "hyb": 0.5206,
+            "kept": true
+          },
+          {
+            "rank": 3,
+            "file": "POL-004-enterprise-cloud-pdf.pdf",
+            "sem": 0.6942,
+            "hyb": 0.5154,
+            "kept": true
+          },
+          {
+            "rank": 4,
+            "file": "POL-001-data-retention.txt",
+            "sem": 0.6699,
+            "hyb": 0.5105,
+            "kept": true
+          },
+          {
+            "rank": 5,
+            "file": "POL-001-data-retention.txt",
+            "sem": 0.6238,
+            "hyb": 0.4999,
+            "kept": true
+          },
+          {
+            "rank": 6,
+            "file": "POL-003-vendor-security.txt",
+            "sem": 0.5872,
+            "hyb": 0.4796,
+            "kept": true
+          },
+          {
+            "rank": 7,
+            "file": "POL-003-vendor-security.txt",
+            "sem": 0.6126,
+            "hyb": 0.4711,
+            "kept": true
+          },
+          {
+            "rank": 8,
+            "file": "POL-002-ai-systems.txt",
+            "sem": 0.571,
+            "hyb": 0.4464,
+            "kept": true
+          },
+          {
+            "rank": 9,
+            "file": "POL-002-ai-systems.txt",
+            "sem": 0.5884,
+            "hyb": 0.4362,
+            "kept": true
+          }
+        ]
+      },
+      {
+        "id": "PDFQ3",
+        "latency_s": 0.0489,
+        "first_relevant_rank": 1,
+        "rr": 1.0,
+        "precision_at_k": {
+          "1": 1.0,
+          "2": 0.5,
+          "3": 0.3333,
+          "4": 0.25
+        },
+        "recall_at_k": {
+          "1": 1.0,
+          "2": 1.0,
+          "3": 1.0,
+          "4": 1.0
+        },
+        "kept_in_context": 9,
+        "total_ranked": 9,
+        "context_budget_recall": 1.0,
+        "ranked_files": [
+          {
+            "rank": 1,
+            "file": "POL-004-enterprise-cloud-pdf.pdf",
+            "sem": 0.7666,
+            "hyb": 0.8219,
+            "kept": true
+          },
+          {
+            "rank": 2,
+            "file": "POL-003-vendor-security.txt",
+            "sem": 0.6151,
+            "hyb": 0.5625,
+            "kept": true
+          },
+          {
+            "rank": 3,
+            "file": "POL-002-ai-systems.txt",
+            "sem": 0.6628,
+            "hyb": 0.4954,
+            "kept": true
+          },
+          {
+            "rank": 4,
+            "file": "POL-001-data-retention.txt",
+            "sem": 0.6446,
+            "hyb": 0.4845,
+            "kept": true
+          },
+          {
+            "rank": 5,
+            "file": "POL-003-vendor-security.txt",
+            "sem": 0.607,
+            "hyb": 0.4805,
+            "kept": true
+          },
+          {
+            "rank": 6,
+            "file": "POL-004-enterprise-cloud-pdf.pdf",
+            "sem": 0.6192,
+            "hyb": 0.464,
+            "kept": true
+          },
+          {
+            "rank": 7,
+            "file": "POL-002-ai-systems.txt",
+            "sem": 0.6117,
+            "hyb": 0.4586,
+            "kept": true
+          },
+          {
+            "rank": 8,
+            "file": "POL-001-data-retention.txt",
+            "sem": 0.6343,
+            "hyb": 0.4567,
+            "kept": true
+          },
+          {
+            "rank": 9,
+            "file": "POL-004-enterprise-cloud-pdf.pdf",
+            "sem": 0.6269,
+            "hyb": 0.4514,
+            "kept": true
+          }
+        ]
+      }
+    ]
+  },
+  "llm_accuracy": {
+    "cases_tested": 10,
+    "verdict_accuracy_pct": 100.0,
+    "groundedness_pct": 100.0,
+    "json_parse_success_pct": 100.0,
+    "deterministic_consistency_pct": 100.0,
+    "per_case": [
+      {
+        "id": "E01",
+        "category": "conflict",
+        "expected_status": "NON_COMPLIANT",
+        "actual_status": "NON_COMPLIANT",
+        "verdict_correct": true,
+        "json_parsed": true,
+        "done_reason": "stop",
+        "expected_doc": "POL-001-data-retention.txt",
+        "expected_page": null,
+        "cited_docs": [
+          "POL-001-data-retention.txt"
+        ],
+        "cited_pages": [
+          null
+        ],
+        "source_doc_correct": true,
+        "page_correct": true,
+        "topical_supported": true,
+        "grounded": true,
+        "verified_findings_count": 1,
+        "total_findings_count": 1,
+        "unverified_quotes": 0,
+        "evidence_confidence_pct": 100.0,
+        "prompt_chars": 12503,
+        "prompt_tokens_tiktoken": 2816,
+        "prompt_eval_count": 2898,
+        "eval_count": 283,
+        "context_chunks_kept": 6,
+        "context_chunks_total": 6,
+        "llm_s": 14.177,
+        "total_s": 14.241,
+        "audit_id": 1,
+        "reason": "The internal policy uses AES-128 encryption for customer PII at rest, which is prohibited by the regulation requiring AES-256 or stronger. No other policy addresses this specific cryptographic standard requirement."
+      },
+      {
+        "id": "E02",
+        "category": "conflict",
+        "expected_status": "NON_COMPLIANT",
+        "actual_status": "NON_COMPLIANT",
+        "verdict_correct": true,
+        "json_parsed": true,
+        "done_reason": "stop",
+        "expected_doc": "POL-001-data-retention.txt",
+        "expected_page": null,
+        "cited_docs": [
+          "POL-001-data-retention.txt",
+          "POL-001-data-retention.txt"
+        ],
+        "cited_pages": [
+          null,
+          null
+        ],
+        "source_doc_correct": true,
+        "page_correct": true,
+        "topical_supported": true,
+        "grounded": true,
+        "verified_findings_count": 2,
+        "total_findings_count": 2,
+        "unverified_quotes": 0,
+        "evidence_confidence_pct": 100.0,
+        "prompt_chars": 12486,
+        "prompt_tokens_tiktoken": 2817,
+        "prompt_eval_count": 2896,
+        "eval_count": 397,
+        "context_chunks_kept": 6,
+        "context_chunks_total": 6,
+        "llm_s": 10.255,
+        "total_s": 10.305,
+        "audit_id": 2,
+        "reason": "The internal policy retains application access logs for 12 months (1 year) and security incident logs for 3 years, both falling short of the regulation's requirement of 36 months (3 years) and 7 years respectively."
+      },
+      {
+        "id": "E03",
+        "category": "conflict",
+        "expected_status": "NON_COMPLIANT",
+        "actual_status": "NON_COMPLIANT",
+        "verdict_correct": true,
+        "json_parsed": true,
+        "done_reason": "stop",
+        "expected_doc": "POL-002-ai-systems.txt",
+        "expected_page": null,
+        "cited_docs": [
+          "POL-002-ai-systems.txt"
+        ],
+        "cited_pages": [
+          null
+        ],
+        "source_doc_correct": true,
+        "page_correct": true,
+        "topical_supported": true,
+        "grounded": true,
+        "verified_findings_count": 1,
+        "total_findings_count": 1,
+        "unverified_quotes": 0,
+        "evidence_confidence_pct": 100.0,
+        "prompt_chars": 12553,
+        "prompt_tokens_tiktoken": 2832,
+        "prompt_eval_count": 2916,
+        "eval_count": 323,
+        "context_chunks_kept": 6,
+        "context_chunks_total": 6,
+        "llm_s": 8.764,
+        "total_s": 8.806,
+        "audit_id": 3,
+        "reason": "The regulation mandates that AI models with fairness metric degradation exceeding 10% must be taken offline within 24 hours. The internal policy requires re-evaluation within 14 days, which is longer than the regulation's requirement and therefore non-compliant."
+      },
+      {
+        "id": "E04",
+        "category": "conflict",
+        "expected_status": "NON_COMPLIANT",
+        "actual_status": "NON_COMPLIANT",
+        "verdict_correct": true,
+        "json_parsed": true,
+        "done_reason": "stop",
+        "expected_doc": "POL-003-vendor-security.txt",
+        "expected_page": null,
+        "cited_docs": [
+          "POL-003-vendor-security.txt"
+        ],
+        "cited_pages": [
+          null
+        ],
+        "source_doc_correct": true,
+        "page_correct": true,
+        "topical_supported": true,
+        "grounded": true,
+        "verified_findings_count": 1,
+        "total_findings_count": 1,
+        "unverified_quotes": 0,
+        "evidence_confidence_pct": 100.0,
+        "prompt_chars": 12550,
+        "prompt_tokens_tiktoken": 2832,
+        "prompt_eval_count": 2917,
+        "eval_count": 294,
+        "context_chunks_kept": 6,
+        "context_chunks_total": 6,
+        "llm_s": 8.212,
+        "total_s": 8.259,
+        "audit_id": 4,
+        "reason": "The regulation requires third-party vendors to notify the company of data breaches within 12 hours, but the internal policy only mandates notification within 48 hours. The policy does not meet the stricter requirement of the regulation."
+      },
+      {
+        "id": "E05",
+        "category": "compliant",
+        "expected_status": "COMPLIANT",
+        "actual_status": "COMPLIANT",
+        "verdict_correct": true,
+        "json_parsed": true,
+        "done_reason": "stop",
+        "expected_doc": "POL-003-vendor-security.txt",
+        "expected_page": null,
+        "cited_docs": [
+          "POL-003-vendor-security.txt",
+          "POL-003-vendor-security.txt"
+        ],
+        "cited_pages": [
+          null,
+          null
+        ],
+        "source_doc_correct": true,
+        "page_correct": true,
+        "topical_supported": true,
+        "grounded": true,
+        "verified_findings_count": 2,
+        "total_findings_count": 2,
+        "unverified_quotes": 0,
+        "evidence_confidence_pct": 100.0,
+        "prompt_chars": 12536,
+        "prompt_tokens_tiktoken": 2819,
+        "prompt_eval_count": 2898,
+        "eval_count": 352,
+        "context_chunks_kept": 6,
+        "context_chunks_total": 6,
+        "llm_s": 9.293,
+        "total_s": 9.335,
+        "audit_id": 5,
+        "reason": "The internal policy aligns with the regulation by requiring SOC 2 Type II or ISO 27001 certification for vendors handling sensitive data and enforcing MFA for all vendor access to company systems."
+      },
+      {
+        "id": "E06",
+        "category": "compliant",
+        "expected_status": "COMPLIANT",
+        "actual_status": "COMPLIANT",
+        "verdict_correct": true,
+        "json_parsed": true,
+        "done_reason": "stop",
+        "expected_doc": "POL-002-ai-systems.txt",
+        "expected_page": null,
+        "cited_docs": [
+          "POL-002-ai-systems.txt",
+          "POL-002-ai-systems.txt"
+        ],
+        "cited_pages": [
+          null,
+          null
+        ],
+        "source_doc_correct": true,
+        "page_correct": true,
+        "topical_supported": true,
+        "grounded": true,
+        "verified_findings_count": 2,
+        "total_findings_count": 2,
+        "unverified_quotes": 0,
+        "evidence_confidence_pct": 100.0,
+        "prompt_chars": 12527,
+        "prompt_tokens_tiktoken": 2816,
+        "prompt_eval_count": 2892,
+        "eval_count": 332,
+        "context_chunks_kept": 6,
+        "context_chunks_total": 6,
+        "llm_s": 9.173,
+        "total_s": 9.213,
+        "audit_id": 6,
+        "reason": "The internal policy satisfies both provisions of the regulation: it requires explicit opt-in consent for customer data used in AI training and mandates DPAs with clauses prohibiting vendors from training on company customer data."
+      },
+      {
+        "id": "E07",
+        "category": "compliant",
+        "expected_status": "COMPLIANT",
+        "actual_status": "COMPLIANT",
+        "verdict_correct": true,
+        "json_parsed": true,
+        "done_reason": "stop",
+        "expected_doc": "POL-003-vendor-security.txt",
+        "expected_page": null,
+        "cited_docs": [
+          "POL-003-vendor-security.txt",
+          "POL-003-vendor-security.txt"
+        ],
+        "cited_pages": [
+          null,
+          null
+        ],
+        "source_doc_correct": true,
+        "page_correct": true,
+        "topical_supported": true,
+        "grounded": true,
+        "verified_findings_count": 2,
+        "total_findings_count": 2,
+        "unverified_quotes": 0,
+        "evidence_confidence_pct": 100.0,
+        "prompt_chars": 12521,
+        "prompt_tokens_tiktoken": 2816,
+        "prompt_eval_count": 2894,
+        "eval_count": 330,
+        "context_chunks_kept": 6,
+        "context_chunks_total": 6,
+        "llm_s": 9.135,
+        "total_s": 9.191,
+        "audit_id": 7,
+        "reason": "The internal policy directly aligns with the regulation's offboarding requirements, including 24-hour access revocation and 30-day data deletion certification. No discrepancies found."
+      },
+      {
+        "id": "E08",
+        "category": "missing",
+        "expected_status": "INSUFFICIENT_EVIDENCE",
+        "actual_status": "INSUFFICIENT_EVIDENCE",
+        "verdict_correct": true,
+        "json_parsed": true,
+        "done_reason": "stop",
+        "expected_doc": null,
+        "expected_page": null,
+        "cited_docs": [],
+        "cited_pages": [],
+        "source_doc_correct": true,
+        "page_correct": true,
+        "topical_supported": true,
+        "grounded": true,
+        "verified_findings_count": 0,
+        "total_findings_count": 0,
+        "unverified_quotes": 0,
+        "evidence_confidence_pct": 100.0,
+        "prompt_chars": 12488,
+        "prompt_tokens_tiktoken": 2816,
+        "prompt_eval_count": 2896,
+        "eval_count": 102,
+        "context_chunks_kept": 6,
+        "context_chunks_total": 6,
+        "llm_s": 2.512,
+        "total_s": 2.553,
+        "audit_id": 8,
+        "reason": "The INTERNAL POLICY CONTEXT contains no provisions related to maritime environmental compliance, sulphur-oxide exhaust logs, or ballast-water salinity inspections. The policies provided pertain to vendor security, data retention, and AI systems, which are unrelated to the regulation under review."
+      },
+      {
+        "id": "E09",
+        "category": "missing",
+        "expected_status": "INSUFFICIENT_EVIDENCE",
+        "actual_status": "INSUFFICIENT_EVIDENCE",
+        "verdict_correct": true,
+        "json_parsed": true,
+        "done_reason": "stop",
+        "expected_doc": null,
+        "expected_page": null,
+        "cited_docs": [
+          "POL-001-data-retention.txt"
+        ],
+        "cited_pages": [
+          null
+        ],
+        "source_doc_correct": true,
+        "page_correct": true,
+        "topical_supported": true,
+        "grounded": true,
+        "verified_findings_count": 1,
+        "total_findings_count": 1,
+        "unverified_quotes": 0,
+        "evidence_confidence_pct": 100.0,
+        "prompt_chars": 12483,
+        "prompt_tokens_tiktoken": 2808,
+        "prompt_eval_count": 2885,
+        "eval_count": 250,
+        "context_chunks_kept": 6,
+        "context_chunks_total": 6,
+        "llm_s": 6.559,
+        "total_s": 6.602,
+        "audit_id": 9,
+        "reason": "The internal policy does not address the calibration of radiation dosimeters or the retention of shielding records, which are required by the regulation. No relevant policy exists in the provided context."
+      },
+      {
+        "id": "E10",
+        "category": "multi_clause",
+        "expected_status": "NON_COMPLIANT",
+        "actual_status": "NON_COMPLIANT",
+        "verdict_correct": true,
+        "json_parsed": true,
+        "done_reason": "stop",
+        "expected_doc": "POL-001-data-retention.txt",
+        "expected_page": null,
+        "cited_docs": [
+          "POL-001-data-retention.txt"
+        ],
+        "cited_pages": [
+          null
+        ],
+        "source_doc_correct": true,
+        "page_correct": true,
+        "topical_supported": true,
+        "grounded": true,
+        "verified_findings_count": 1,
+        "total_findings_count": 1,
+        "unverified_quotes": 0,
+        "evidence_confidence_pct": 100.0,
+        "prompt_chars": 12947,
+        "prompt_tokens_tiktoken": 2907,
+        "prompt_eval_count": 2990,
+        "eval_count": 271,
+        "context_chunks_kept": 6,
+        "context_chunks_total": 6,
+        "llm_s": 7.532,
+        "total_s": 7.598,
+        "audit_id": 10,
+        "reason": "The internal policy allows for deletion of customer PII within 90 days, whereas the regulation mandates complete and permanent deletion within 30 days. No other provisions in the internal policy address the regulation's requirements."
+      }
+    ]
+  },
+  "citations_and_pages": {
+    "source_doc_accuracy_pct": 100.0,
+    "topical_support_accuracy_pct": 100.0,
+    "pdf_structured_page_meta_pct": 100.0,
+    "pdf_finding_page_accuracy_pct": 100.0,
+    "pdf_cases": [
+      {
+        "id": "PDF01",
+        "expected_status": "NON_COMPLIANT",
+        "actual_status": "NON_COMPLIANT",
+        "verdict_correct": true,
+        "expected_doc": "POL-004-enterprise-cloud-pdf.pdf",
+        "expected_page": 1,
+        "doc_cited_correctly": true,
+        "structured_page_metadata_present": true,
+        "finding_page_number_accurate": true,
+        "top_node_metadata_keys": [
+          "file_name",
+          "file_path",
+          "page_number",
+          "page_label",
+          "source_type",
+          "_hybrid_score",
+          "_matched_terms"
+        ],
+        "latency_s": 7.763
+      },
+      {
+        "id": "PDF02",
+        "expected_status": "COMPLIANT",
+        "actual_status": "COMPLIANT",
+        "verdict_correct": true,
+        "expected_doc": "POL-004-enterprise-cloud-pdf.pdf",
+        "expected_page": 2,
+        "doc_cited_correctly": true,
+        "structured_page_metadata_present": true,
+        "finding_page_number_accurate": true,
+        "top_node_metadata_keys": [
+          "file_name",
+          "file_path",
+          "page_number",
+          "page_label",
+          "source_type",
+          "_hybrid_score",
+          "_matched_terms"
+        ],
+        "latency_s": 11.929
+      },
+      {
+        "id": "PDF03",
+        "expected_status": "NON_COMPLIANT",
+        "actual_status": "NON_COMPLIANT",
+        "verdict_correct": true,
+        "expected_doc": "POL-004-enterprise-cloud-pdf.pdf",
+        "expected_page": 3,
+        "doc_cited_correctly": true,
+        "structured_page_metadata_present": true,
+        "finding_page_number_accurate": true,
+        "top_node_metadata_keys": [
+          "file_name",
+          "file_path",
+          "page_number",
+          "page_label",
+          "source_type",
+          "_hybrid_score",
+          "_matched_terms"
+        ],
+        "latency_s": 8.268
+      }
+    ]
+  },
+  "expanded_validation": {
+    "total_cases": 25,
+    "verdict_accuracy_pct": 100.0,
+    "groundedness_pct": 100.0,
+    "json_parse_success_pct": 100.0,
+    "source_doc_accuracy_pct": 100.0,
+    "topical_support_accuracy_pct": 100.0,
+    "pdf_stress_page_accuracy_pct": 100.0,
+    "multiclass_classification": {
+      "macro_precision_pct": 100.0,
+      "macro_recall_pct": 100.0,
+      "macro_f1_pct": 100.0,
+      "per_class": {
+        "COMPLIANT": {
+          "support": 9,
+          "tp": 9,
+          "fp": 0,
+          "fn": 0,
+          "precision_pct": 100.0,
+          "recall_pct": 100.0,
+          "f1_pct": 100.0
+        },
+        "NON_COMPLIANT": {
+          "support": 12,
+          "tp": 12,
+          "fp": 0,
+          "fn": 0,
+          "precision_pct": 100.0,
+          "recall_pct": 100.0,
+          "f1_pct": 100.0
+        },
+        "INSUFFICIENT_EVIDENCE": {
+          "support": 4,
+          "tp": 4,
+          "fp": 0,
+          "fn": 0,
+          "precision_pct": 100.0,
+          "recall_pct": 100.0,
+          "f1_pct": 100.0
+        }
+      }
+    },
+    "stress_pdf_upload_checks": {
+      "valid_pdf_pages_extracted": 4,
+      "corrupt_pdf_rejected_cleanly": true,
+      "stress_indexed_chunks": 5,
+      "stress_indexed_files": [
+        "POL-CONF-A.txt",
+        "POL-STRESS-MULTI.pdf"
+      ]
+    },
+    "mean_audit_latency_s": 8.823,
+    "median_audit_latency_s": 9.191,
+    "max_audit_latency_s": 17.814,
+    "mean_llm_prompt_tokens": 2565.1,
+    "mean_llm_completion_tokens": 325.4,
+    "total_llm_tokens_expanded_25_cases": 72263,
+    "expanded_real_cases": [
+      {
+        "id": "S01",
+        "category": "compliant_unit_threshold",
+        "expected_status": "COMPLIANT",
+        "actual_status": "COMPLIANT",
+        "verdict_correct": true,
+        "json_parsed": true,
+        "done_reason": "stop",
+        "expected_doc": "POL-001-data-retention.txt",
+        "expected_page": null,
+        "cited_docs": [
+          "POL-001-data-retention.txt",
+          "POL-001-data-retention.txt"
+        ],
+        "cited_pages": [
+          null,
+          null
+        ],
+        "source_doc_correct": true,
+        "page_correct": true,
+        "topical_supported": true,
+        "grounded": true,
+        "verified_findings_count": 2,
+        "total_findings_count": 2,
+        "unverified_quotes": 0,
+        "evidence_confidence_pct": 100.0,
+        "prompt_chars": 12574,
+        "prompt_tokens_tiktoken": 2840,
+        "prompt_eval_count": 2920,
+        "eval_count": 379,
+        "context_chunks_kept": 6,
+        "context_chunks_total": 6,
+        "llm_s": 9.845,
+        "total_s": 9.892,
+        "audit_id": null,
+        "reason": "The internal policy retains employee payroll/performance records for 7 years (84 months), which exceeds the required 60 months (5 years). Biometric data is deleted within 30 days, which is shorter than the required 45 days. Both provisions are COMPLIANT."
+      },
+      {
+        "id": "S02",
+        "category": "compliant_interval_exceedance",
+        "expected_status": "COMPLIANT",
+        "actual_status": "COMPLIANT",
+        "verdict_correct": true,
+        "json_parsed": true,
+        "done_reason": "stop",
+        "expected_doc": "POL-003-vendor-security.txt",
+        "expected_page": null,
+        "cited_docs": [
+          "POL-003-vendor-security.txt",
+          "POL-003-vendor-security.txt"
+        ],
+        "cited_pages": [
+          null,
+          null
+        ],
+        "source_doc_correct": true,
+        "page_correct": true,
+        "topical_supported": true,
+        "grounded": true,
+        "verified_findings_count": 2,
+        "total_findings_count": 2,
+        "unverified_quotes": 0,
+        "evidence_confidence_pct": 100.0,
+        "prompt_chars": 12690,
+        "prompt_tokens_tiktoken": 2870,
+        "prompt_eval_count": 2955,
+        "eval_count": 381,
+        "context_chunks_kept": 6,
+        "context_chunks_total": 6,
+        "llm_s": 10.034,
+        "total_s": 10.082,
+        "audit_id": null,
+        "reason": "The internal policy requires IAM credential reviews every 90 days (more frequent than the regulation's 180 days) and Tier 1 vendor log reviews monthly (more frequent than the regulation's quarterly requirement)."
+      },
+      {
+        "id": "S03",
+        "category": "compliant_exact_sla",
+        "expected_status": "COMPLIANT",
+        "actual_status": "COMPLIANT",
+        "verdict_correct": true,
+        "json_parsed": true,
+        "done_reason": "stop",
+        "expected_doc": "POL-001-data-retention.txt",
+        "expected_page": null,
+        "cited_docs": [
+          "POL-001-data-retention.txt",
+          "POL-001-data-retention.txt"
+        ],
+        "cited_pages": [
+          null,
+          null
+        ],
+        "source_doc_correct": true,
+        "page_correct": true,
+        "topical_supported": true,
+        "grounded": true,
+        "verified_findings_count": 2,
+        "total_findings_count": 2,
+        "unverified_quotes": 0,
+        "evidence_confidence_pct": 100.0,
+        "prompt_chars": 12625,
+        "prompt_tokens_tiktoken": 2858,
+        "prompt_eval_count": 2945,
+        "eval_count": 335,
+        "context_chunks_kept": 6,
+        "context_chunks_total": 6,
+        "llm_s": 9.357,
+        "total_s": 9.409,
+        "audit_id": null,
+        "reason": "The internal policy aligns with the regulation's requirements for breach reporting to the DPO within 24 hours and sending erasure completion notices within 5 business days."
+      },
+      {
+        "id": "S04",
+        "category": "non_compliant_numeric_caps",
+        "expected_status": "NON_COMPLIANT",
+        "actual_status": "NON_COMPLIANT",
+        "verdict_correct": true,
+        "json_parsed": true,
+        "done_reason": "stop",
+        "expected_doc": "POL-002-ai-systems.txt",
+        "expected_page": null,
+        "cited_docs": [
+          "POL-002-ai-systems.txt",
+          "POL-001-data-retention.txt"
+        ],
+        "cited_pages": [
+          null,
+          null
+        ],
+        "source_doc_correct": true,
+        "page_correct": true,
+        "topical_supported": true,
+        "grounded": true,
+        "verified_findings_count": 2,
+        "total_findings_count": 2,
+        "unverified_quotes": 0,
+        "evidence_confidence_pct": 100.0,
+        "prompt_chars": 12538,
+        "prompt_tokens_tiktoken": 2827,
+        "prompt_eval_count": 2905,
+        "eval_count": 406,
+        "context_chunks_kept": 6,
+        "context_chunks_total": 6,
+        "llm_s": 10.731,
+        "total_s": 10.78,
+        "audit_id": null,
+        "reason": "The policy requires 15 business days for human review requests and 30 business days for erasure requests, both exceeding the regulation's 5 and 14 day limits respectively."
+      },
+      {
+        "id": "S05",
+        "category": "non_compliant_notice_backup",
+        "expected_status": "NON_COMPLIANT",
+        "actual_status": "NON_COMPLIANT",
+        "verdict_correct": true,
+        "json_parsed": true,
+        "done_reason": "stop",
+        "expected_doc": "POL-001-data-retention.txt",
+        "expected_page": null,
+        "cited_docs": [
+          "POL-001-data-retention.txt",
+          "POL-003-vendor-security.txt"
+        ],
+        "cited_pages": [
+          null,
+          null
+        ],
+        "source_doc_correct": true,
+        "page_correct": true,
+        "topical_supported": true,
+        "grounded": true,
+        "verified_findings_count": 2,
+        "total_findings_count": 2,
+        "unverified_quotes": 0,
+        "evidence_confidence_pct": 100.0,
+        "prompt_chars": 12553,
+        "prompt_tokens_tiktoken": 2838,
+        "prompt_eval_count": 2918,
+        "eval_count": 392,
+        "context_chunks_kept": 6,
+        "context_chunks_total": 6,
+        "llm_s": 10.32,
+        "total_s": 10.361,
+        "audit_id": null,
+        "reason": "The internal policy retains backups for 90 days, exceeding the 30-day limit in the regulation. Additionally, the policy requires vendors to notify of changes within 5 business days, which is shorter than the 30-day requirement in the regulation."
+      },
+      {
+        "id": "S06",
+        "category": "partial_mix_clause",
+        "expected_status": "NON_COMPLIANT",
+        "actual_status": "NON_COMPLIANT",
+        "verdict_correct": true,
+        "json_parsed": true,
+        "done_reason": "stop",
+        "expected_doc": "POL-003-vendor-security.txt",
+        "expected_page": null,
+        "cited_docs": [
+          "POL-003-vendor-security.txt",
+          "POL-003-vendor-security.txt"
+        ],
+        "cited_pages": [
+          null,
+          null
+        ],
+        "source_doc_correct": true,
+        "page_correct": true,
+        "topical_supported": true,
+        "grounded": true,
+        "verified_findings_count": 2,
+        "total_findings_count": 2,
+        "unverified_quotes": 0,
+        "evidence_confidence_pct": 100.0,
+        "prompt_chars": 12612,
+        "prompt_tokens_tiktoken": 2852,
+        "prompt_eval_count": 2937,
+        "eval_count": 373,
+        "context_chunks_kept": 6,
+        "context_chunks_total": 6,
+        "llm_s": 9.934,
+        "total_s": 9.981,
+        "audit_id": null,
+        "reason": "The policy complies with the 24-hour access revocation requirement but falls short of the 5-year offboarding checklist retention period required by the regulation."
+      },
+      {
+        "id": "S07",
+        "category": "partial_exception_exemption",
+        "expected_status": "NON_COMPLIANT",
+        "actual_status": "NON_COMPLIANT",
+        "verdict_correct": true,
+        "json_parsed": true,
+        "done_reason": "stop",
+        "expected_doc": "POL-002-ai-systems.txt",
+        "expected_page": null,
+        "cited_docs": [
+          "POL-002-ai-systems.txt"
+        ],
+        "cited_pages": [
+          null
+        ],
+        "source_doc_correct": true,
+        "page_correct": true,
+        "topical_supported": true,
+        "grounded": true,
+        "verified_findings_count": 1,
+        "total_findings_count": 1,
+        "unverified_quotes": 0,
+        "evidence_confidence_pct": 100.0,
+        "prompt_chars": 12518,
+        "prompt_tokens_tiktoken": 2813,
+        "prompt_eval_count": 2889,
+        "eval_count": 294,
+        "context_chunks_kept": 6,
+        "context_chunks_total": 6,
+        "llm_s": 8.12,
+        "total_s": 8.161,
+        "audit_id": null,
+        "reason": "The regulation mandates explicit opt-in consent for all datasets used in AI training, including synthetic data. The internal policy only addresses customer data, leaving synthetic data without explicit consent requirements, resulting in a discrepancy."
+      },
+      {
+        "id": "S08",
+        "category": "partial_exception_condition",
+        "expected_status": "NON_COMPLIANT",
+        "actual_status": "NON_COMPLIANT",
+        "verdict_correct": true,
+        "json_parsed": true,
+        "done_reason": "stop",
+        "expected_doc": "POL-001-data-retention.txt",
+        "expected_page": null,
+        "cited_docs": [
+          "POL-001-data-retention.txt",
+          "POL-001-data-retention.txt"
+        ],
+        "cited_pages": [
+          null,
+          null
+        ],
+        "source_doc_correct": true,
+        "page_correct": true,
+        "topical_supported": true,
+        "grounded": true,
+        "verified_findings_count": 2,
+        "total_findings_count": 2,
+        "unverified_quotes": 0,
+        "evidence_confidence_pct": 100.0,
+        "prompt_chars": 12623,
+        "prompt_tokens_tiktoken": 2845,
+        "prompt_eval_count": 2929,
+        "eval_count": 457,
+        "context_chunks_kept": 6,
+        "context_chunks_total": 6,
+        "llm_s": 12.121,
+        "total_s": 12.174,
+        "audit_id": null,
+        "reason": "The internal policy does not fully comply with the regulation's requirement to notify all affected customers within 72 hours of a confirmed breach, regardless of risk level. It only mandates customer notification for high-risk breaches."
+      },
+      {
+        "id": "S09",
+        "category": "insufficient_evidence",
+        "expected_status": "INSUFFICIENT_EVIDENCE",
+        "actual_status": "INSUFFICIENT_EVIDENCE",
+        "verdict_correct": true,
+        "json_parsed": true,
+        "done_reason": "stop",
+        "expected_doc": null,
+        "expected_page": null,
+        "cited_docs": [],
+        "cited_pages": [],
+        "source_doc_correct": true,
+        "page_correct": true,
+        "topical_supported": true,
+        "grounded": true,
+        "verified_findings_count": 0,
+        "total_findings_count": 0,
+        "unverified_quotes": 0,
+        "evidence_confidence_pct": 100.0,
+        "prompt_chars": 12478,
+        "prompt_tokens_tiktoken": 2819,
+        "prompt_eval_count": 2897,
+        "eval_count": 117,
+        "context_chunks_kept": 6,
+        "context_chunks_total": 6,
+        "llm_s": 3.884,
+        "total_s": 3.928,
+        "audit_id": null,
+        "reason": "The INTERNAL POLICY CONTEXT contains no provisions related to quantum-safe transit, TLS handshakes, NIST ML-KEM-1024, TPM 2.0, or PCR-7 measurements. No relevant policy clauses exist to address the regulation's requirements."
+      },
+      {
+        "id": "S10",
+        "category": "insufficient_evidence",
+        "expected_status": "INSUFFICIENT_EVIDENCE",
+        "actual_status": "INSUFFICIENT_EVIDENCE",
+        "verdict_correct": true,
+        "json_parsed": true,
+        "done_reason": "stop",
+        "expected_doc": null,
+        "expected_page": null,
+        "cited_docs": [],
+        "cited_pages": [],
+        "source_doc_correct": true,
+        "page_correct": true,
+        "topical_supported": true,
+        "grounded": true,
+        "verified_findings_count": 0,
+        "total_findings_count": 0,
+        "unverified_quotes": 0,
+        "evidence_confidence_pct": 100.0,
+        "prompt_chars": 12458,
+        "prompt_tokens_tiktoken": 2804,
+        "prompt_eval_count": 2880,
+        "eval_count": 107,
+        "context_chunks_kept": 6,
+        "context_chunks_total": 6,
+        "llm_s": 2.865,
+        "total_s": 2.909,
+        "audit_id": null,
+        "reason": "The regulation requires cross-border financial packets to drop routes lacking RPKI ROA validation across submarine optical repeaters. The internal policy context does not address RPKI ROA validation, submarine optical repeaters, or cross-border financial packet routing requirements. No relevant policy clauses exist to evaluate compliance."
+      }
+    ],
+    "expanded_stress_cases": [
+      {
+        "id": "U01",
+        "category": "stress_pdf_compliant",
+        "expected_status": "COMPLIANT",
+        "actual_status": "COMPLIANT",
+        "verdict_correct": true,
+        "json_parsed": true,
+        "done_reason": "stop",
+        "expected_doc": "POL-STRESS-MULTI.pdf",
+        "expected_page": 1,
+        "cited_docs": [
+          "POL-STRESS-MULTI.pdf"
+        ],
+        "cited_pages": [
+          1
+        ],
+        "source_doc_correct": true,
+        "page_correct": true,
+        "topical_supported": true,
+        "grounded": true,
+        "verified_findings_count": 1,
+        "total_findings_count": 1,
+        "unverified_quotes": 0,
+        "evidence_confidence_pct": 100.0,
+        "prompt_chars": 4740,
+        "prompt_tokens_tiktoken": 1113,
+        "prompt_eval_count": 1155,
+        "eval_count": 255,
+        "context_chunks_kept": 5,
+        "context_chunks_total": 5,
+        "llm_s": 6.28,
+        "total_s": 6.337,
+        "audit_id": null,
+        "reason": "The internal policy enforces FIDO2 hardware keys and 16-character passphrases, which meets the regulation's requirement for FIDO2 MFA and passphrases of at least 12 characters. No direct discrepancy is found."
+      },
+      {
+        "id": "U02",
+        "category": "stress_pdf_compliant_interval",
+        "expected_status": "COMPLIANT",
+        "actual_status": "COMPLIANT",
+        "verdict_correct": true,
+        "json_parsed": true,
+        "done_reason": "stop",
+        "expected_doc": "POL-STRESS-MULTI.pdf",
+        "expected_page": 2,
+        "cited_docs": [
+          "POL-STRESS-MULTI.pdf",
+          "POL-STRESS-MULTI.pdf"
+        ],
+        "cited_pages": [
+          2,
+          2
+        ],
+        "source_doc_correct": true,
+        "page_correct": true,
+        "topical_supported": true,
+        "grounded": true,
+        "verified_findings_count": 2,
+        "total_findings_count": 2,
+        "unverified_quotes": 0,
+        "evidence_confidence_pct": 100.0,
+        "prompt_chars": 4938,
+        "prompt_tokens_tiktoken": 1162,
+        "prompt_eval_count": 1207,
+        "eval_count": 327,
+        "context_chunks_kept": 5,
+        "context_chunks_total": 5,
+        "llm_s": 7.825,
+        "total_s": 7.892,
+        "audit_id": null,
+        "reason": "The policy enforces more frequent rotation of privileged API secrets (every 45 days) and shorter expiration of break-glass tokens (4 hours) compared to the regulation's requirements (90 days and 8 hours)."
+      },
+      {
+        "id": "U03",
+        "category": "stress_pdf_compliant_unit",
+        "expected_status": "COMPLIANT",
+        "actual_status": "COMPLIANT",
+        "verdict_correct": true,
+        "json_parsed": true,
+        "done_reason": "stop",
+        "expected_doc": "POL-STRESS-MULTI.pdf",
+        "expected_page": 4,
+        "cited_docs": [
+          "POL-STRESS-MULTI.pdf"
+        ],
+        "cited_pages": [
+          4
+        ],
+        "source_doc_correct": true,
+        "page_correct": true,
+        "topical_supported": true,
+        "grounded": true,
+        "verified_findings_count": 1,
+        "total_findings_count": 1,
+        "unverified_quotes": 0,
+        "evidence_confidence_pct": 100.0,
+        "prompt_chars": 4779,
+        "prompt_tokens_tiktoken": 1118,
+        "prompt_eval_count": 1162,
+        "eval_count": 316,
+        "context_chunks_kept": 5,
+        "context_chunks_total": 5,
+        "llm_s": 7.531,
+        "total_s": 7.593,
+        "audit_id": null,
+        "reason": "The policy retains telemetry for 48 months (4 years) which exceeds the required 36 months, and uses SHA-512 (stronger than SHA-256). The policy is compliant with the regulation."
+      },
+      {
+        "id": "U04",
+        "category": "stress_conflicting_statements",
+        "expected_status": "NON_COMPLIANT",
+        "actual_status": "NON_COMPLIANT",
+        "verdict_correct": true,
+        "json_parsed": true,
+        "done_reason": "stop",
+        "expected_doc": "POL-CONF-A.txt",
+        "expected_page": null,
+        "cited_docs": [
+          "POL-CONF-A.txt",
+          "POL-CONF-A.txt",
+          "POL-STRESS-MULTI.pdf"
+        ],
+        "cited_pages": [
+          null,
+          null,
+          3
+        ],
+        "source_doc_correct": true,
+        "page_correct": true,
+        "topical_supported": true,
+        "grounded": true,
+        "verified_findings_count": 3,
+        "total_findings_count": 3,
+        "unverified_quotes": 0,
+        "evidence_confidence_pct": 100.0,
+        "prompt_chars": 4855,
+        "prompt_tokens_tiktoken": 1135,
+        "prompt_eval_count": 1180,
+        "eval_count": 770,
+        "context_chunks_kept": 5,
+        "context_chunks_total": 5,
+        "llm_s": 17.775,
+        "total_s": 17.814,
+        "audit_id": null,
+        "reason": "The regulation requires AES-256 encryption with zero exceptions and 30-day deletion for all customer PII, including legacy billing and cold archival storage. The internal policy allows AES-128 encryption for legacy billing and cold archival storage, and permits 180-day retention, both of which violate the regulation. Additionally, the disaster recovery exception permits unencrypted snapshots, which is non-compliant."
+      },
+      {
+        "id": "U05",
+        "category": "stress_pdf_conflicting_override",
+        "expected_status": "NON_COMPLIANT",
+        "actual_status": "NON_COMPLIANT",
+        "verdict_correct": true,
+        "json_parsed": true,
+        "done_reason": "stop",
+        "expected_doc": "POL-STRESS-MULTI.pdf",
+        "expected_page": 3,
+        "cited_docs": [
+          "POL-STRESS-MULTI.pdf"
+        ],
+        "cited_pages": [
+          3
+        ],
+        "source_doc_correct": true,
+        "page_correct": true,
+        "topical_supported": true,
+        "grounded": true,
+        "verified_findings_count": 1,
+        "total_findings_count": 1,
+        "unverified_quotes": 0,
+        "evidence_confidence_pct": 100.0,
+        "prompt_chars": 4830,
+        "prompt_tokens_tiktoken": 1123,
+        "prompt_eval_count": 1166,
+        "eval_count": 293,
+        "context_chunks_kept": 5,
+        "context_chunks_total": 5,
+        "llm_s": 7.119,
+        "total_s": 7.167,
+        "audit_id": null,
+        "reason": "The policy allows temporary unencrypted S3 snapshots for 72 hours during disaster recovery, which violates the regulation requiring AES-256 encryption with zero unencrypted window."
+      }
+    ]
+  },
+  "drift_detection": {
+    "statutory_drift": {
+      "cases": 8,
+      "tp": 4,
+      "fp": 0,
+      "fn": 0,
+      "tn": 4,
+      "precision_pct": 100.0,
+      "recall_pct": 100.0,
+      "f1_pct": 100.0,
+      "per_case": [
+        {
+          "id": "D01",
+          "label": "modified_stronger",
+          "expect_drift": true,
+          "pred_status": "NON_COMPLIANT",
+          "pred_drift": true,
+          "latency_s": 7.495
+        },
+        {
+          "id": "D02",
+          "label": "modified_shorter_sla",
+          "expect_drift": true,
+          "pred_status": "NON_COMPLIANT",
+          "pred_drift": true,
+          "latency_s": 7.869
+        },
+        {
+          "id": "D03",
+          "label": "contradictory_ai_shutdown",
+          "expect_drift": true,
+          "pred_status": "NON_COMPLIANT",
+          "pred_drift": true,
+          "latency_s": 8.055
+        },
+        {
+          "id": "D04",
+          "label": "modified_log_retention",
+          "expect_drift": true,
+          "pred_status": "NON_COMPLIANT",
+          "pred_drift": true,
+          "latency_s": 7.223
+        },
+        {
+          "id": "D05",
+          "label": "unchanged_vendor_mfa",
+          "expect_drift": false,
+          "pred_status": "COMPLIANT",
+          "pred_drift": false,
+          "latency_s": 9.47
+        },
+        {
+          "id": "D06",
+          "label": "unchanged_breach_dpo",
+          "expect_drift": false,
+          "pred_status": "COMPLIANT",
+          "pred_drift": false,
+          "latency_s": 8.913
+        },
+        {
+          "id": "D07",
+          "label": "unchanged_ai_optin",
+          "expect_drift": false,
+          "pred_status": "COMPLIANT",
+          "pred_drift": false,
+          "latency_s": 8.064
+        },
+        {
+          "id": "D08",
+          "label": "unchanged_offboarding",
+          "expect_drift": false,
+          "pred_status": "COMPLIANT",
+          "pred_drift": false,
+          "latency_s": 7.409
+        }
+      ]
+    },
+    "policy_version_clause_diff": {
+      "implemented": false,
+      "v1_clauses": 5,
+      "v2_clauses": 5,
+      "f1_pct": 0.0
+    }
+  },
+  "performance_and_tokens": {
+    "embed_model_load_s": 0.788,
+    "real_corpus_ingest_s": 1.307,
+    "mean_audit_latency_s": 8.61,
+    "median_audit_latency_s": 8.998,
+    "max_audit_latency_s": 14.241,
+    "history_pdf_export_s": 0.312,
+    "history_pdf_bytes": 6920,
+    "embed_tokens_content_only": 2013,
+    "embed_tokens_actual_sent": 2165,
+    "embed_metadata_overhead_pct": 7.6,
+    "mean_llm_prompt_tokens": 2908.2,
+    "mean_llm_completion_tokens": 293.4,
+    "max_llm_completion_tokens": 397,
+    "total_llm_tokens_real_suite": 32016
+  },
+  "memory_mb": {
+    "timeline": [
+      {
+        "stage": "startup_imports",
+        "rss_mb": 602.83,
+        "peak_mb": 604.58
+      },
+      {
+        "stage": "after_bge_embed_load",
+        "rss_mb": 724.02,
+        "peak_mb": 724.02
+      },
+      {
+        "stage": "after_real_ingestion",
+        "rss_mb": 838.93,
+        "peak_mb": 838.93
+      },
+      {
+        "stage": "end_of_eval",
+        "rss_mb": 768.96,
+        "peak_mb": 863.68
+      }
+    ],
+    "tracemalloc_peak_mb": 25.68
+  }
+}

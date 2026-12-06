@@ -535,6 +535,44 @@ class TestDualInterfaceExperience(unittest.TestCase):
             self.assertFalse(at_err.exception)
         st.cache_data.clear()
 
+    def test_8_clean_demo_startup_no_sample_policies_or_dummy_db(self):
+        """Fresh startup must leave policies & SQLite empty and default to document upload."""
+        fresh_policies = os.path.join(self.temp_dir, "fresh_policies")
+        fresh_qdrant = os.path.join(self.temp_dir, "fresh_qdrant")
+
+        with patch.object(ai_studio_code, "POLICIES_DIR", fresh_policies), \
+             patch.object(ai_studio_code, "QDRANT_DB_PATH", fresh_qdrant):
+            ai_studio_code.initialize_directories()
+
+            self.assertTrue(os.path.isdir(fresh_policies))
+            self.assertEqual(os.listdir(fresh_policies), [])
+            self.assertTrue(os.path.isdir(fresh_qdrant))
+            self.assertTrue(os.path.exists(self.db_path))
+            self.assertEqual(audit_db.get_audit_records(db_path=self.db_path), [])
+
+            import streamlit as st
+            st.cache_data.clear()
+            with patch("compliance_core.probe_ollama_status", return_value=(True, True, ["qwen3:8b"])), \
+                 patch("compliance_core.probe_qdrant_status", return_value=(0, 384)), \
+                 patch("compliance_core.verify_index_compatibility", return_value=(True, "ok", {"embedding_model": "BAAI/bge-small-en-v1.5", "vector_dim": 384, "documents": [], "document_count": 0})), \
+                 patch("qdrant_client.QdrantClient", return_value=unittest.mock.MagicMock()):
+                at = AppTest.from_file("ai_studio_code.py", default_timeout=45)
+                at.run()
+                self.assertFalse(at.exception)
+                self.assertEqual(at.session_state["staged_input_mode"], "files")
+                self.assertEqual(at.session_state["staged_raw_text"], "")
+
+                at.sidebar.radio[1].set_value("audit").run()
+                self.assertFalse(at.exception)
+                self.assertEqual(at.radio(key="beg_input_source_radio").value, "files")
+                self.assertTrue(at.button(key="btn_beg_run").disabled)
+
+                at.sidebar.radio[0].set_value("advanced").run()
+                self.assertFalse(at.exception)
+                self.assertEqual(at.radio(key="adv_input_source_radio").value, "files")
+                self.assertTrue(at.button(key="btn_unified_run").disabled)
+            st.cache_data.clear()
+
 
 if __name__ == "__main__":
     unittest.main()

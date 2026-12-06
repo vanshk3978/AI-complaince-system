@@ -846,7 +846,10 @@ def run_benchmark(llm_model: Optional[str] = None, max_chars_budget: Optional[in
         pol_real.mkdir(parents=True)
         qdr_real.mkdir(parents=True)
 
-        for src_p in sorted((ROOT_DIR / "policies").iterdir()):
+        src_pol_root = ROOT_DIR / "policies"
+        if not src_pol_root.exists() or not any(p.is_file() for p in src_pol_root.iterdir()):
+            src_pol_root = ROOT_DIR / "backup_pre_demo" / "policies"
+        for src_p in sorted(src_pol_root.iterdir()):
             if src_p.is_file():
                 shutil.copy2(src_p, pol_real / src_p.name)
 
