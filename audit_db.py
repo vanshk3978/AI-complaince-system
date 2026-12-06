@@ -627,12 +627,18 @@ def export_single_audit_pdf(audit_id: int, db_path: Optional[str] = None) -> byt
             pg_txt = f", Page {int(pg_num)}" if pg_num else ""
             quote = _escape_pdf(f.get("exact_quotation", "None"), max_len=800)
             disc = _escape_pdf(f.get("discrepancy", "N/A"), max_len=800)
+            c_status = str(f.get("clause_status") or record.get("status") or "").upper()
+            c_color = "#10B981" if c_status == "COMPLIANT" else ("#EF4444" if c_status == "NON_COMPLIANT" else "#F59E0B")
+            c_badge = f"<font color='{c_color}'>[{_escape_pdf(c_status or 'UNKNOWN', max_len=32)}]</font>"
             is_ver = f.get("is_verified", True)
             ver_badge = "<font color='#10B981'>[VERIFIED]</font>" if is_ver else "<font color='#EF4444'>[UNVERIFIED CITATION]</font>"
-            story.append(Paragraph(f"<b>Finding #{idx+1}: {prov}</b> [Document: <i>{doc_name}{pg_txt}</i>] {ver_badge}", st_map["body"]))
+            story.append(Paragraph(f"<b>Finding #{idx+1}: {prov}</b> [Document: <i>{doc_name}{pg_txt}</i>] {c_badge} {ver_badge}", st_map["body"]))
             if quote and quote.lower() not in ("none", "n/a"):
                 story.append(Paragraph(f"Flagged Text: &ldquo;{quote}&rdquo;", st_map["quote"]))
             story.append(Paragraph(f"Discrepancy: {disc}", st_map["body"]))
+            f_act = str(f.get("recommended_action") or "").strip()
+            if c_status == "NON_COMPLIANT" and f_act and f_act.lower() not in ("none", "n/a"):
+                story.append(Paragraph(f"Clause Action: {_escape_pdf(f_act, max_len=500)}", st_map["body"]))
             story.append(Spacer(1, 4))
 
     story.append(Paragraph("4. Recommended Remediation Prescription", st_map["h2"]))

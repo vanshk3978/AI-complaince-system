@@ -929,6 +929,242 @@ class TestComplianceEngine(unittest.TestCase):
         finally:
             shutil.rmtree(temp_dir, ignore_errors=True)
 
+    def test_scalar_upper_limit_and_length_violation_guard(self):
+        """Regression test: upper-limit count/length rules (e.g., '10 digits or less') reject larger minimums ('at least 12 characters')."""
+        import json
+        import compliance_core
+
+        # 1. Exact user-reported failure pattern: title-only regulatory_provision + backwards discrepancy claiming COMPLIANT
+        bad_upper_json = json.dumps({
+            "findings": [{
+                "source_document": "Company_Employee_and_Data_Policy.pdf",
+                "page_number": 1,
+                "exact_quotation": "Every employee work account must use a unique password that is at least 12 characters long.",
+                "regulatory_provision": "Password length requirement",
+                "discrepancy": "Policy requires passwords to be at least 12 characters, while regulation specifies passwords must be 10 digits or less than 10. Policy is longer and thus compliant.",
+                "clause_status": "COMPLIANT",
+            }],
+            "reason": "The internal policy requires passwords to be at least 12 characters, which is longer than the regulation's requirement of 10 digits or less than 10, making it compliant.",
+            "status": "COMPLIANT",
+        })
+        parsed = compliance_core.clean_and_parse_json(
+            bad_upper_json,
+            regulation_text="Passwords must be 10 digits or less than 10.",
+        )
+        self.assertEqual(parsed["status"], "NON_COMPLIANT")
+        self.assertTrue(parsed["verdict_consolidation"]["overridden"])
+        self.assertEqual(parsed["findings"][0]["clause_status"], "NON_COMPLIANT")
+        self.assertIn("Quantitative Constraint Violation", parsed["findings"][0]["discrepancy"])
+
+        # 2. Same check even without regulation_text passed (using attribution in discrepancy)
+        parsed_no_reg = compliance_core.clean_and_parse_json(bad_upper_json)
+        self.assertEqual(parsed_no_reg["status"], "NON_COMPLIANT")
+
+        # 3. Direct strict & inclusive ceiling checks
+        for reg_rule in (
+            "Passwords must be at most 10 characters.",
+            "Passwords must be less than 10 characters.",
+            "Passwords must have no more than 12 digits and strictly less than 12 digits.",
+        ):
+            finding = {
+                "exact_quotation": "Every employee work account must use a unique password that is at least 12 characters long.",
+                "regulatory_provision": reg_rule,
+                "discrepancy": "Longer password length.",
+                "clause_status": "COMPLIANT",
+            }
+            self.assertEqual(
+                compliance_core._detect_quantitative_finding_violation(finding),
+                "NON_COMPLIANT",
+                f"Failed to flag ceiling breach for: {reg_rule}",
+            )
+
+        # 4. Aligned compliant bounds must NOT be flagged (policy >= 12 meets >= 8; policy 8 meets <= 10)
+        ok_cases = [
+            (
+                "Every employee work account must use a unique password that is at least 12 characters long.",
+                "Passwords must be at least 8 characters.",
+            ),
+            (
+                "Passwords use 8 characters.",
+                "Passwords must be at most 10 characters.",
+            ),
+            (
+                "Passphrases with a minimum length of 16 characters.",
+                "Passphrases must be at least 12 characters.",
+            ),
+        ]
+        for pol_q, reg_p in ok_cases:
+            self.assertIsNone(
+                compliance_core._detect_quantitative_finding_violation({
+                    "exact_quotation": pol_q,
+                    "regulatory_provision": reg_p,
+                    "discrepancy": "Compliant.",
+                    "clause_status": "COMPLIANT",
+                })
+            )
+
+        # 5. Insufficient minimum & '11 length' vs '>= 12' mismatch must be flagged
+        self.assertEqual(
+            compliance_core._detect_quantitative_finding_violation({
+                "exact_quotation": "Passwords must be at least 8 characters long.",
+                "regulatory_provision": "Passwords must be at least 12 characters.",
+                "discrepancy": "Compliant.",
+                "clause_status": "COMPLIANT",
+            }),
+            "NON_COMPLIANT",
+        )
+        self.assertEqual(
+            compliance_core._detect_quantitative_finding_violation(
+                {
+                    "exact_quotation": "Every employee work account must use a unique password that is at least 12 characters long.",
+                    "regulatory_provision": "Password length requirement",
+                    "discrepancy": "Compliant.",
+                    "clause_status": "COMPLIANT",
+                },
+                regulation_text="the password is of 11 length",
+            ),
+            "NON_COMPLIANT",
+        )
+
+        # 6. Exact 'only' & cross-field consistency: Verdict, Evidence, and Suggestions never contradict each other
+        only_json = json.dumps({
+            "findings": [{
+                "source_document": "Company_Employee_and_Data_Policy.pdf",
+                "page_number": 1,
+                "exact_quotation": "Every employee work account must use a unique password that is at least 12 characters long.",
+                "regulatory_provision": "Password length requirement",
+                "discrepancy": "Policy requires at least 12 characters, while regulation mandates 10 letters only. Policy is more stringent, thus compliant.",
+                "recommended_action": "No action required as policy exceeds regulation's minimum.",
+                "clause_status": "COMPLIANT",
+            }],
+            "reason": "The policy requires passwords to be at least 12 characters long, which exceeds 10 letters only. Therefore, the policy is compliant.",
+            "recommended_action": "No action required as the policy already meets and exceeds the regulation's password length requirement.",
+            "status": "COMPLIANT",
+        })
+        parsed_only = compliance_core.clean_and_parse_json(
+            only_json,
+            regulation_text="password must be of 10 characters only",
+        )
+        self.assertEqual(parsed_only["status"], "NON_COMPLIANT")
+        self.assertNotIn("therefore, the policy is compliant", parsed_only["reason"].lower())
+        self.assertNotIn("no action required", parsed_only["recommended_action"].lower())
+        self.assertNotIn("no action required", parsed_only["findings"][0]["recommended_action"].lower())
+        self.assertNotIn("thus compliant", parsed_only["findings"][0]["discrepancy"].lower())
+
+        # Mixed non-compliant qualitative verdict where LLM returned contradictory 'No action required'
+        qualitative_mixed = json.dumps({
+            "findings": [
+                {
+                    "source_document": "POL-A.pdf",
+                    "exact_quotation": "Access is logged.",
+                    "regulatory_provision": "Access logging",
+                    "discrepancy": "Meets requirement.",
+                    "recommended_action": "None",
+                    "clause_status": "COMPLIANT",
+                },
+                {
+                    "source_document": "POL-A.pdf",
+                    "exact_quotation": "Customer data is kept unencrypted in staging.",
+                    "regulatory_provision": "Staging encryption mandate",
+                    "discrepancy": "Staging data violates encryption rule.",
+                    "recommended_action": "No action required as policy is compliant.",
+                    "clause_status": "NON_COMPLIANT",
+                },
+            ],
+            "reason": "All controls meet requirements and are compliant.",
+            "recommended_action": "No action required.",
+            "status": "COMPLIANT",
+        })
+        parsed_qual = compliance_core.clean_and_parse_json(qualitative_mixed)
+        self.assertEqual(parsed_qual["status"], "NON_COMPLIANT")
+        self.assertNotIn("no action required", parsed_qual["recommended_action"].lower())
+        self.assertNotIn("no action required", parsed_qual["findings"][1]["recommended_action"].lower())
+        self.assertNotIn("all controls meet requirements", parsed_qual["reason"].lower())
+
+        # 7. Prompt helper reinforces upper-limit caps, exact rules & '11 length' cleanly
+        prompt = compliance_core.format_compliance_prompt(
+            "[Source: Company_Employee_and_Data_Policy.pdf | Page 1]\nEvery employee work account must use a unique password that is at least 12 characters long.",
+            "Passwords must be 10 digits or less than 10.",
+        )
+        self.assertIn("Upper-Limit Rule:", prompt)
+        self.assertIn("MUST be marked NON_COMPLIANT", prompt)
+
+        for exact_q in ("password must be of 10 characters only", "the password is of 11 length"):
+            prompt_exact = compliance_core.format_compliance_prompt(
+                "[Source: Company_Employee_and_Data_Policy.pdf | Page 1]\nEvery employee work account must use a unique password that is at least 12 characters long.",
+                exact_q,
+            )
+            self.assertIn("Exact-Match Rule:", prompt_exact)
+            self.assertIn("MUST be marked NON_COMPLIANT", prompt_exact)
+
+        # 8. Mixed two-clause audit: matching password clause inside failing MFA audit stays COMPLIANT & free of fake remediation
+        mixed_mfa_pw = json.dumps({
+            "findings": [
+                {
+                    "source_document": "Company_Employee_and_Data_Policy.pdf",
+                    "page_number": 1,
+                    "exact_quotation": "Every employee work account must use a unique password that is at least 12 characters long.",
+                    "regulatory_provision": "Password must be at least 12 characters",
+                    "discrepancy": "Policy matches regulation (12 characters required).",
+                    "recommended_action": "None",
+                },
+                {
+                    "source_document": "Company_Employee_and_Data_Policy.pdf",
+                    "page_number": 1,
+                    "exact_quotation": "Multi-factor authentication (MFA) is mandatory for all company email logins, cloud dashboards, and remote VPN access.",
+                    "regulatory_provision": "Multi-factor authentication (MFA) is mandatory for all company email logins only",
+                    "discrepancy": "Policy requires MFA for email, cloud dashboards, and remote VPN access; regulation limits MFA to email logins only. Policy is broader and thus non-compliant.",
+                    "recommended_action": "Restrict MFA requirement to email logins only, as per regulation.",
+                },
+            ],
+            "reason": "The policy requires MFA for email, cloud dashboards, and remote VPN access, while the regulation limits MFA to email logins only. The password length requirement matches the regulation.",
+            "recommended_action": "Update the policy to restrict MFA requirement to email logins only, as specified in the regulation.",
+            "status": "NON_COMPLIANT",
+        })
+        parsed_mixed_pw = compliance_core.clean_and_parse_json(
+            mixed_mfa_pw,
+            regulation_text="Multi-factor authentication (MFA) is mandatory for all company email logins only\nand password must be atleast 12 characters",
+        )
+        self.assertEqual(parsed_mixed_pw["status"], "NON_COMPLIANT")
+        self.assertEqual(parsed_mixed_pw["findings"][0]["clause_status"], "COMPLIANT")
+        self.assertEqual(parsed_mixed_pw["findings"][0]["recommended_action"], "None")
+        self.assertEqual(parsed_mixed_pw["findings"][1]["clause_status"], "NON_COMPLIANT")
+        self.assertIn("Restrict MFA", parsed_mixed_pw["findings"][1]["recommended_action"])
+        self.assertIn("MFA", parsed_mixed_pw["reason"])
+
+        # 9. Equivalent length typo/unit handling ('atleast 12 length' vs 'at least 12 characters')
+        iv_atleast = compliance_core._extract_scalar_intervals("password must be atleast 12 length")
+        self.assertEqual(iv_atleast.get("length"), (12.0, False, float("inf"), False))
+        prompt_atleast = compliance_core.format_compliance_prompt(
+            "[Source: Company_Employee_and_Data_Policy.pdf | Page 1]\nEvery employee work account must use a unique password that is at least 12 characters long.",
+            "Multi-factor authentication (MFA) is mandatory for all company email logins only\nand password must be atleast 12 length",
+        )
+        self.assertNotIn("Exact-Match Rule:", prompt_atleast)
+
+        false_unit_quibble = json.dumps({
+            "findings": [
+                {
+                    "source_document": "Company_Employee_and_Data_Policy.pdf",
+                    "page_number": 1,
+                    "exact_quotation": "Every employee work account must use a unique password that is at least 12 characters long.",
+                    "regulatory_provision": "Password must be at least 12 length",
+                    "discrepancy": "Policy states 'at least 12 characters' while regulation specifies 'at least 12 length' (unit mismatch; 'length' is not explicitly defined as 'characters' in the regulation).",
+                    "clause_status": "NON_COMPLIANT",
+                    "recommended_action": "Update regulation to explicitly define 'length' as 'characters'.",
+                },
+            ],
+            "reason": "Unit mismatch on password length.",
+            "recommended_action": "Update regulation wording.",
+            "status": "NON_COMPLIANT",
+        })
+        parsed_quibble = compliance_core.clean_and_parse_json(
+            false_unit_quibble,
+            regulation_text="and password must be atleast 12 length",
+        )
+        self.assertEqual(parsed_quibble["status"], "COMPLIANT")
+        self.assertEqual(parsed_quibble["findings"][0]["clause_status"], "COMPLIANT")
+        self.assertEqual(parsed_quibble["findings"][0]["recommended_action"], "None")
+
 
 if __name__ == "__main__":
     unittest.main()

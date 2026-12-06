@@ -5,11 +5,14 @@ with 100% offline guarantees (Ollama local inference + local embeddings + local 
 """
 
 import os
+import re
 import sys
+import json
 import time
 import socket
 import urllib.request
 import subprocess
+from typing import List, Optional
 
 # Enforce 100% offline execution across all HuggingFace and PyTorch libraries
 os.environ["HF_HUB_OFFLINE"] = "1"
@@ -114,6 +117,90 @@ def launch_native_window(url: str):
             return False
 
 
+def _terminate_pid_tree(pid: int):
+    """Forcefully terminate a process and all child processes on Windows (prevents orphan Streamlit locks)."""
+    if not pid:
+        return
+    if os.name == "nt":
+        subprocess.run(
+            ["taskkill", "/F", "/T", "/PID", str(pid)],
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+            check=False,
+        )
+    else:
+        import signal
+        try:
+            os.kill(pid, signal.SIGTERM)
+        except Exception:
+            pass
+
+
+def _list_python_processes() -> List[dict]:
+    """Query running Python processes (PID, ParentPID, CommandLine) cleanly on Windows."""
+    if os.name != "nt":
+        return []
+    ps_cmd = (
+        "Get-CimInstance Win32_Process -Filter \"Name like '%python%'\" "
+        "| Select-Object ProcessId,ParentProcessId,CommandLine "
+        "| ConvertTo-Json -Compress"
+    )
+    try:
+        res = subprocess.run(
+            ["powershell", "-NoProfile", "-Command", ps_cmd],
+            capture_output=True,
+            text=True,
+            timeout=6,
+            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+        )
+        raw = (res.stdout or "").strip()
+        if not raw:
+            return []
+        parsed = json.loads(raw)
+        return [parsed] if isinstance(parsed, dict) else (parsed if isinstance(parsed, list) else [])
+    except Exception:
+        return []
+
+
+def _handle_existing_app_instances(script_dir: str) -> Optional[str]:
+    """Clean orphaned workspace Streamlit locks, or return live URL if another desktop session is active."""
+    procs = _list_python_processes()
+    if not procs:
+        return None
+
+    own_pids = {os.getpid(), os.getppid()}
+    norm_dir = os.path.normpath(script_dir).lower()
+    other_launchers = []
+    streamlit_pids = []
+    active_port = 8501
+
+    for proc in procs:
+        pid = proc.get("ProcessId")
+        cmd = str(proc.get("CommandLine") or "")
+        cmd_low = cmd.lower()
+        if not pid or pid in own_pids:
+            continue
+        if "desktop_app.py" in cmd_low:
+            other_launchers.append(pid)
+        elif "streamlit" in cmd_low and "ai_studio_code.py" in cmd_low:
+            if norm_dir in os.path.normpath(cmd_low) or "ai_studio_code.py" in cmd_low:
+                streamlit_pids.append(pid)
+                m_port = re.search(r"--server\.port=(\d+)", cmd)
+                if m_port:
+                    active_port = int(m_port.group(1))
+
+    active_url = f"http://127.0.0.1:{active_port}"
+    if other_launchers and streamlit_pids and wait_for_streamlit(active_url, timeout=1.5):
+        return active_url
+
+    if not other_launchers and streamlit_pids:
+        print("[INFO] Cleaning up orphaned background Streamlit process(es) holding local Qdrant lock...")
+        for spid in streamlit_pids:
+            _terminate_pid_tree(int(spid))
+        time.sleep(0.5)
+    return None
+
+
 def main():
     print("=" * 60)
     print("Starting AI Compliance & Policy Drift Monitor (Desktop App)")
@@ -132,6 +219,13 @@ def main():
 
     # 2. Start Ollama if not running
     check_and_start_ollama()
+
+    # 2b. Reuse active desktop session or release orphaned Streamlit Qdrant locks
+    existing_url = _handle_existing_app_instances(script_dir)
+    if existing_url:
+        print(f"[INFO] Active instance already running at: {existing_url}")
+        launch_native_window(existing_url)
+        return
 
     # 3. Allocate port
     port = find_free_port(8501)
@@ -174,13 +268,16 @@ def main():
         launch_native_window(app_url)
 
     finally:
-        # 6. Clean shutdown of the server when window is closed
+        # 7. Clean shutdown of full server process tree when window is closed
         print("\n[INFO] Closing AI Compliance engine...")
+        _terminate_pid_tree(server_process.pid)
         try:
-            server_process.terminate()
             server_process.wait(timeout=3)
         except Exception:
-            server_process.kill()
+            try:
+                server_process.kill()
+            except Exception:
+                pass
         print("[OK] Application shut down cleanly.")
 
 

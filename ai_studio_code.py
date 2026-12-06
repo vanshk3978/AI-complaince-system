@@ -424,7 +424,7 @@ def _execute_compliance_audit(
             "selected_embed": selected_embed,
             "active_embed_dim": active_embed_dim,
         }
-        st.toast(f"Check saved (#{res['audit_id']})", icon="✓")
+        st.toast(f"Check saved (#{res['audit_id']})", icon="✅")
     else:
         progress_bar = st.progress(0.0, text="Starting compliance check across items...")
         batch_out = ComplianceAuditEngine.run_batch_audit(
@@ -509,17 +509,44 @@ def _execute_single_drift(
         "active_embed_dim": active_embed_dim,
     }
     if res.get("audit_id"):
-        st.toast(f"Check saved (#{res['audit_id']})", icon="✓")
+        st.toast(f"Check saved (#{res['audit_id']})", icon="✅")
 
 
-def _status_pill_html(status: str) -> str:
-    """Render standardized semantic pill badge for compliance status."""
+def _status_pill_html(status: str, beginner: bool = False) -> str:
+    """Render standardized semantic pill badge for compliance status (Beginner or Advanced phrasing)."""
     s = str(status or "").upper()
     if s == "COMPLIANT":
-        return '<span class="mi-pill mi-pill-ok">✓ COMPLIANT</span>'
+        lbl = "✓ Requirements Met" if beginner else "✓ COMPLIANT"
+        return f'<span class="mi-pill mi-pill-ok">{lbl}</span>'
     if s == "NON_COMPLIANT":
-        return '<span class="mi-pill mi-pill-fail">✕ NON-COMPLIANT</span>'
-    return '<span class="mi-pill mi-pill-warn">⚠ INSUFFICIENT EVIDENCE</span>'
+        lbl = "✕ Issues Found" if beginner else "✕ NON-COMPLIANT"
+        return f'<span class="mi-pill mi-pill-fail">{lbl}</span>'
+    lbl = "⚠ Needs Review" if beginner else "⚠ INSUFFICIENT EVIDENCE"
+    return f'<span class="mi-pill mi-pill-warn">{lbl}</span>'
+
+
+def _resolve_finding_status(finding: dict, fallback_status: str) -> str:
+    """Resolve one finding's normalized verdict status safely for UI cards and history views."""
+    explicit = compliance_core._normalize_verdict_label(
+        (finding or {}).get("clause_status") or (finding or {}).get("status")
+    )
+    if explicit:
+        return explicit
+    return compliance_core._normalize_verdict_label(fallback_status) or "INSUFFICIENT_EVIDENCE"
+
+
+def _format_finding_action_text(f_status: str, raw_action: Any, beginner: bool = False) -> Optional[str]:
+    """Return consistent finding-level remediation text or compliant no-change confirmation."""
+    act = str(raw_action or "").strip()
+    if f_status == "COMPLIANT" and compliance_core._is_non_breach_action(act):
+        return (
+            "No changes needed — your policy already meets this requirement."
+            if beginner
+            else "None (policy satisfies this requirement)"
+        )
+    if act and act.lower() not in ("none", "n/a", "null"):
+        return act
+    return None
 
 
 def _risk_pill_html(risk: str) -> str:
@@ -909,7 +936,11 @@ def render_compliance_report(
                         attr_note = " *(source auto-corrected from evidence chunk)*"
                     elif finding.get("attribution_status") == "auto_resolved":
                         attr_note = " *(source resolved from chunk)*"
-                    st.markdown(f"**Finding #{idx+1}: {prov}** `({src_doc}{pg_tag})`{attr_note}")
+                    f_status = _resolve_finding_status(finding, status)
+                    st.markdown(
+                        f"**Finding #{idx+1}: {html.escape(str(prov))}** `({html.escape(str(src_doc))}{pg_tag})`{attr_note} &nbsp; {_status_pill_html(f_status)}",
+                        unsafe_allow_html=True,
+                    )
 
                     is_verified = finding.get("is_verified", True)
                     ver_note = finding.get("verification_note", "")
@@ -925,7 +956,8 @@ def render_compliance_report(
                         st.caption("No verbatim policy quotation cited.")
 
                     st.write(f"**Discrepancy Analysis:** {finding.get('discrepancy') or finding.get('reason') or 'N/A'}")
-                    st.write(f"**Corrective Action:** {finding.get('recommended_action') or 'None'}")
+                    f_act_txt = _format_finding_action_text(f_status, finding.get("recommended_action"), beginner=False)
+                    st.write(f"**Corrective Action:** {f_act_txt or 'None'}")
                     if finding.get("confidence_assessment"):
                         st.caption(f"Assessment: {finding.get('confidence_assessment')}")
 
@@ -1031,13 +1063,17 @@ def render_beginner_compliance_results(
                 quote = finding.get("exact_quotation") or finding.get("conflicting_text") or ""
                 is_verified = finding.get("is_verified", True)
                 with st.container(border=True):
-                    tag_label = "Requirements Met" if status == "COMPLIANT" else ("Issues Found" if status == "NON_COMPLIANT" else "Needs Review")
-                    st.markdown(f"**{idx + 1}. {prov}** · _{tag_label}_")
+                    f_status = _resolve_finding_status(finding, status)
+                    st.markdown(
+                        f"**{idx + 1}. {html.escape(str(prov))}** &nbsp; {_status_pill_html(f_status, beginner=True)}",
+                        unsafe_allow_html=True,
+                    )
                     if quote and str(quote).strip().lower() not in ("none", "n/a", ""):
                         st.info(f'Supporting Evidence ({src_doc}{pg_suffix}): "{quote}"')
                     st.write(finding.get("discrepancy") or finding.get("reason") or "See summary above.")
-                    if finding.get("recommended_action") and str(finding.get("recommended_action")).strip().lower() not in ("none", "n/a", ""):
-                        st.caption(f"Suggested Action: {finding['recommended_action']}")
+                    f_act_txt = _format_finding_action_text(f_status, finding.get("recommended_action"), beginner=True)
+                    if f_act_txt:
+                        st.caption(f"Suggested Action: {f_act_txt}")
                     if not is_verified:
                         st.warning(f"Note: {finding.get('verification_note', 'Citation could not be matched verbatim.')}")
 
@@ -1466,7 +1502,8 @@ def _render_shared_audit_results_section(interface_mode: str):
                         st.info(f"Remediation: {item_res['structured_res']['recommended_action']}")
                     for f in item_res["verified_findings"]:
                         icon = "✓" if f.get("is_verified", True) else "⚠"
-                        st.caption(f"{icon} [{f.get('source_document')}] {f.get('discrepancy')}")
+                        f_status = _resolve_finding_status(f, st_val)
+                        st.caption(f"{icon} [{f_status}] [{f.get('source_document')}] {f.get('discrepancy')}")
 
 
 def render_beginner_audit(
@@ -1908,7 +1945,7 @@ def render_beginner_policies(
                                 get_compliance_query_engine.clear()
                                 get_compliance_index.clear()
                                 check_qdrant_status.clear()
-                                st.toast(f"Removed {filename}", icon="✓")
+                                st.toast(f"Removed {filename}", icon="✅")
                                 st.rerun()
                             except Exception as del_err:
                                 st.error(f"Could not remove file: {del_err}")
@@ -1992,7 +2029,7 @@ def render_advanced_policies(
                             get_compliance_query_engine.clear()
                             get_compliance_index.clear()
                             check_qdrant_status.clear()
-                            st.toast(f"Deleted {filename}", icon="✓")
+                            st.toast(f"Deleted {filename}", icon="✅")
                             st.rerun()
                         except Exception as del_err:
                             st.error(f"Delete failed: {del_err}")
@@ -2076,11 +2113,7 @@ def render_beginner_analytics():
 
     for rec in records[:25]:
         status = rec.get("status", "INSUFFICIENT_EVIDENCE")
-        friendly_badge = (
-            '<span class="mi-pill mi-pill-ok">✓ Requirements Met</span>'
-            if status == "COMPLIANT"
-            else ('<span class="mi-pill mi-pill-fail">✕ Issues Found</span>' if status == "NON_COMPLIANT" else '<span class="mi-pill mi-pill-warn">⚠ Needs Review</span>')
-        )
+        friendly_badge = _status_pill_html(status, beginner=True)
         title = html.escape(rec.get("regulation_title") or "Compliance Check")
         with st.container(border=True):
             top_l, top_r = st.columns([3.0, 1.2])
@@ -2095,9 +2128,16 @@ def render_beginner_analytics():
             with st.expander("View Rule & Evidence Details", expanded=False):
                 st.text(rec.get("regulation_text", ""))
                 for idx, f in enumerate(rec.get("findings", [])):
-                    st.markdown(f"- **Finding {idx + 1}** (`{f.get('source_document', 'Policy')}`): {f.get('discrepancy', 'N/A')}")
+                    f_status = _resolve_finding_status(f, status)
+                    st.markdown(
+                        f"- **Finding {idx + 1}** (`{html.escape(str(f.get('source_document', 'Policy')))}`) &nbsp; {_status_pill_html(f_status, beginner=True)}: {html.escape(str(f.get('discrepancy', 'N/A')))}",
+                        unsafe_allow_html=True,
+                    )
                     if f.get("exact_quotation") and f.get("exact_quotation") != "None":
                         st.caption(f'Quoted Policy: "{f.get("exact_quotation")}"')
+                    f_act_txt = _format_finding_action_text(f_status, f.get("recommended_action"), beginner=True)
+                    if f_act_txt:
+                        st.caption(f"Suggested Action: {f_act_txt}")
 
             eligible, inelig_msg = audit_db.is_certificate_eligible(rec)
             if not eligible:
@@ -2223,10 +2263,18 @@ def render_advanced_analytics():
                 st.text(rec.get("regulation_text", ""))
                 for idx, f in enumerate(rec.get("findings", [])):
                     ver_tag = "✓ VERIFIED" if f.get("is_verified", True) else "⚠ UNVERIFIED"
-                    st.markdown(f"- **Finding #{idx+1} ({f.get('regulatory_provision', 'Provision')})** `[{f.get('source_document', 'Context')}]` — `{ver_tag}`")
+                    f_status = _resolve_finding_status(f, status)
+                    st.markdown(
+                        f"- **Finding #{idx+1} ({html.escape(str(f.get('regulatory_provision', 'Provision')))})** "
+                        f"`[{html.escape(str(f.get('source_document', 'Context')))}]` — `{ver_tag}` &nbsp; {_status_pill_html(f_status)}",
+                        unsafe_allow_html=True,
+                    )
                     if f.get("exact_quotation") and f.get("exact_quotation") != "None":
                         st.caption(f'Policy Quote: "{f.get("exact_quotation")}"')
                     st.write(f"Explanation: {f.get('discrepancy', 'N/A')}")
+                    f_act_txt = _format_finding_action_text(f_status, f.get("recommended_action"), beginner=False)
+                    if f_act_txt:
+                        st.caption(f"Corrective Action: {f_act_txt}")
 
             c_pdf, c_del = st.columns([2.8, 1])
             with c_pdf:
@@ -2256,7 +2304,7 @@ def render_advanced_analytics():
             with c_del:
                 if st.button("✕ Delete", key=f"del_rec_{rec['id']}", width="stretch"):
                     audit_db.delete_audit_record(rec["id"])
-                    st.toast(f"Deleted Audit #{rec['id']}", icon="✓")
+                    st.toast(f"Deleted Audit #{rec['id']}", icon="✅")
                     st.rerun()
 
     with st.expander("⚙ Database Maintenance (Purge History)", expanded=False):
@@ -3129,7 +3177,21 @@ def main():
             else False
         )
         embed_model_instance, active_embed_dim, embed_err = validate_and_load_embedding_model(selected_embed)
-        indexed_points, vector_dim = check_qdrant_status()
+        try:
+            indexed_points, vector_dim = check_qdrant_status()
+        except Exception as q_err:
+            get_qdrant_client.clear()
+            check_qdrant_status.clear()
+            err_msg = str(q_err)
+            if "already accessed by another instance" in err_msg.lower() or "alreadylocked" in err_msg.lower():
+                st.error(
+                    "⚠️ **Local Database Lock Active:** `./qdrant_db` is already open in another app window or background Python process. "
+                    "Close the other app window/process, then refresh or click Rerun."
+                )
+            else:
+                st.error(f"Could not open local Qdrant vector database: {err_msg}")
+            st.stop()
+            return
         is_index_compatible, compat_msg, index_meta = check_index_compatibility(selected_embed, active_embed_dim)
 
         ol_dot = "#10B981" if (ollama_reachable and model_available) else ("#F59E0B" if ollama_reachable else "#EF4444")

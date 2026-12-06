@@ -416,12 +416,39 @@ class TestDualInterfaceExperience(unittest.TestCase):
 
         def _fake_audit_executor(**kwargs):
             reg_txt = kwargs["regulation_text"]
-            if "90 days" in reg_txt or "every 90 days" in reg_txt:
+            if "12 characters" in reg_txt and "email logins only" in reg_txt:
+                status = "NON_COMPLIANT"
+                reason = "Policy mandates MFA beyond email logins, while password length matches the 12-character requirement."
+                findings = [
+                    {
+                        "source_document": "Company_Employee_and_Data_Policy.pdf",
+                        "page_number": 1,
+                        "regulatory_provision": "Password must be at least 12 characters",
+                        "exact_quotation": "Every employee work account must use a unique password that is at least 12 characters long.",
+                        "is_verified": True,
+                        "verification_level": "VERIFIED",
+                        "discrepancy": "Policy matches regulation (12 characters required).",
+                        "clause_status": "COMPLIANT",
+                        "recommended_action": "None",
+                    },
+                    {
+                        "source_document": "Company_Employee_and_Data_Policy.pdf",
+                        "page_number": 1,
+                        "regulatory_provision": "Multi-factor authentication (MFA) is mandatory for all company email logins only",
+                        "exact_quotation": "Multi-factor authentication (MFA) is mandatory for all company email logins, cloud dashboards, and remote VPN access.",
+                        "is_verified": True,
+                        "verification_level": "VERIFIED",
+                        "discrepancy": "Policy applies MFA beyond email logins.",
+                        "clause_status": "NON_COMPLIANT",
+                        "recommended_action": "Restrict MFA requirement to email logins only.",
+                    },
+                ]
+            elif "90 days" in reg_txt or "every 90 days" in reg_txt:
                 status, reason = "COMPLIANT", "Rotation schedule meets requirement."
-                findings = [{"source_document": "POL-003-vendor-security.txt", "exact_quotation": "reviewed every 90 days", "is_verified": True, "verification_level": "VERIFIED", "discrepancy": "Meets requirement"}]
+                findings = [{"source_document": "POL-003-vendor-security.txt", "exact_quotation": "reviewed every 90 days", "is_verified": True, "verification_level": "VERIFIED", "discrepancy": "Meets requirement", "clause_status": "COMPLIANT", "recommended_action": "None"}]
             elif "15 minutes" in reg_txt:
                 status, reason = "NON_COMPLIANT", "60-minute VPN timeout exceeds 15-minute rule."
-                findings = [{"source_document": "POL-004.pdf", "page_number": 1, "exact_quotation": "60 minutes", "is_verified": True, "verification_level": "VERIFIED", "discrepancy": "60m > 15m"}]
+                findings = [{"source_document": "POL-004.pdf", "page_number": 1, "exact_quotation": "60 minutes", "is_verified": True, "verification_level": "VERIFIED", "discrepancy": "60m > 15m", "clause_status": "NON_COMPLIANT", "recommended_action": "Set VPN idle timeout to under 15 minutes."}]
             else:
                 status, reason = "INSUFFICIENT_EVIDENCE", "Topic not present in indexed policy corpus."
                 findings = []
@@ -481,23 +508,43 @@ class TestDualInterfaceExperience(unittest.TestCase):
             at.text_area(key="beg_raw_text").set_value("Credentials must be reviewed every 90 days.").run()
             at.button(key="btn_beg_run").click().run()
             self.assertFalse(at.exception)
+            self.assertFalse(at.error)
             self.assertEqual(len(audit_db.get_audit_records(db_path=self.db_path)), 1)
 
-            # Repeat audit #2 (NON_COMPLIANT)
-            at.text_area(key="beg_raw_text").set_value("VPN idle timeout must be under 15 minutes.").run()
+            # Repeat audit #2 (Mixed 2-clause: Password COMPLIANT + MFA NON_COMPLIANT in Beginner Mode)
+            at.text_area(key="beg_raw_text").set_value(
+                "Multi-factor authentication (MFA) is mandatory for all company email logins only\nand password must be atleast 12 characters"
+            ).run()
             at.button(key="btn_beg_run").click().run()
             self.assertFalse(at.exception)
+            self.assertFalse([e for e in at.error if "could not complete check" in e.value.lower() or "valid emoji" in e.value.lower()])
+            beg_md = "\n".join(m.value for m in at.markdown)
+            beg_cap = "\n".join(c.value for c in at.caption)
+            self.assertIn("Requirements Met", beg_md)
+            self.assertIn("Issues Found", beg_md)
+            self.assertIn("No changes needed", beg_cap)
             self.assertEqual(len(audit_db.get_audit_records(db_path=self.db_path)), 2)
 
-            # 2. Switch to Advanced Mode & run audit #3 (INSUFFICIENT_EVIDENCE)
+            # 2. Switch to Advanced Mode, verify mixed 2-clause badges, then run audit #3 (INSUFFICIENT_EVIDENCE)
             at.sidebar.radio[0].set_value("advanced").run()
             self.assertFalse(at.exception)
             at.radio(key="adv_input_source_radio").set_value("text").run()
+            at.text_area(key="adv_raw_text").set_value(
+                "Multi-factor authentication (MFA) is mandatory for all company email logins only\nand password must be atleast 12 characters"
+            ).run()
+            at.button(key="btn_unified_run").click().run()
+            self.assertFalse(at.exception)
+            adv_md = "\n".join(m.value for m in at.markdown)
+            self.assertIn("✓ COMPLIANT", adv_md)
+            self.assertIn("✕ NON-COMPLIANT", adv_md)
+            self.assertIn("None (policy satisfies this requirement)", adv_md)
+
             at.text_area(key="adv_raw_text").set_value("Quantum lattice key exchange mandate.").run()
             at.button(key="btn_unified_run").click().run()
             self.assertFalse(at.exception)
+            self.assertFalse(at.error)
             records_before_restart = audit_db.get_audit_records(db_path=self.db_path)
-            self.assertEqual(len(records_before_restart), 3)
+            self.assertEqual(len(records_before_restart), 4)
             self.assertEqual({r["status"] for r in records_before_restart}, {"COMPLIANT", "NON_COMPLIANT", "INSUFFICIENT_EVIDENCE"})
 
             # 3. Simulate full application restart (fresh AppTest session) & verify DB + Mode persistence
@@ -507,7 +554,7 @@ class TestDualInterfaceExperience(unittest.TestCase):
             self.assertEqual(at_restart.session_state["interface_mode"], "advanced")
             md_restart = "\n".join(m.value for m in at_restart.markdown)
             self.assertIn("Credentials must be reviewed every 90 days", md_restart)
-            self.assertEqual(len(audit_db.get_audit_records(db_path=self.db_path)), 3)
+            self.assertEqual(len(audit_db.get_audit_records(db_path=self.db_path)), 4)
 
         # 4. Unreachable Ollama + Invalid URL error handling across Beginner & Advanced views
         st.cache_data.clear()
